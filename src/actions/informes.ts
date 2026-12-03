@@ -365,14 +365,26 @@ export type ReporteVenta = {
 export type DetalleVentaCompleto = {
   id: number;
   fecha: string;
-  cliente: { id: number; nombre: string; dni: string; cuit: string | null };
+  cliente: {
+    id: number;
+    nombre: string;
+    dni: string;
+    cuit: string | null;
+    telefono?: string | null;
+    email?: string | null;
+  };
   usuario: { id: number; username: string; nombreCompleto: string };
   total: number;
   metodoPago: string | null;
+  tipoComprobante?: string | null;
+  montoDescuento?: number;
+  descuentoTipo?: string | null;
+  cuotas?: number | null;
   estado: string;
   detalles: {
     id: number;
     producto: string;
+    codigo?: string | null;
     cantidad: number;
     precioUnitario: number;
     subtotal: number;
@@ -604,10 +616,19 @@ export async function getDetalleVenta(ventaId: number): Promise<DetalleVentaComp
     const venta = await prisma.venta.findUnique({
       where: { id: ventaId },
       include: {
-        cliente: { select: { id: true, nombre: true, dni: true, cuit: true } },
+        cliente: {
+          select: {
+            id: true,
+            nombre: true,
+            dni: true,
+            cuit: true,
+            telefono: true,
+            email: true,
+          },
+        },
         usuario: { select: { id: true, username: true, nombreCompleto: true } },
         detalles: {
-          include: { producto: { select: { nombre: true } } },
+          include: { producto: { select: { nombre: true, codigo: true } } },
         },
       },
     });
@@ -621,10 +642,15 @@ export async function getDetalleVenta(ventaId: number): Promise<DetalleVentaComp
       usuario: venta.usuario,
       total: venta.total,
       metodoPago: venta.metodoPago,
+      tipoComprobante: venta.tipoComprobante,
+      montoDescuento: venta.montoDescuento,
+      descuentoTipo: venta.descuentoTipo,
+      cuotas: venta.cuotas,
       estado: venta.estado,
       detalles: venta.detalles.map((d) => ({
         id: d.id,
         producto: d.producto.nombre,
+        codigo: d.producto.codigo,
         cantidad: d.cantidad,
         precioUnitario: d.precioUnitario,
         subtotal: d.subtotal,
@@ -4030,25 +4056,21 @@ export async function getProductosSinMovimientoStats(
           });
         }
       } else {
-        if (primerMovimiento && primerMovimiento >= cutoff) {
-          creadosRecientemente++;
-        } else {
-          nuncaVendidos++;
-          catStats.nuncaVendidos++;
-          productosNuncaVendidos.push({
-            id: p.id,
-            nombre: p.nombre,
-            codigo: p.codigo ?? null,
-            categoria: catNombre,
-            proveedor: provNombre,
-            stockActual: p.cantidad,
-            precioVenta: p.precioVenta,
-            primerMovimientoIso: primerMovimiento ? primerMovimiento.toISOString() : null,
-            primerMovimientoFormateado: primerMovimiento
-              ? primerMovimiento.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })
-              : "Sin movimientos",
-          });
-        }
+        nuncaVendidos++;
+        catStats.nuncaVendidos++;
+        productosNuncaVendidos.push({
+          id: p.id,
+          nombre: p.nombre,
+          codigo: p.codigo ?? null,
+          categoria: catNombre,
+          proveedor: provNombre,
+          stockActual: p.cantidad,
+          precioVenta: p.precioVenta,
+          primerMovimientoIso: primerMovimiento ? primerMovimiento.toISOString() : null,
+          primerMovimientoFormateado: primerMovimiento
+            ? primerMovimiento.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })
+            : "Sin movimientos",
+        });
       }
     }
 
@@ -4079,9 +4101,9 @@ export async function getProductosSinMovimientoStats(
       productosNuncaVendidos,
       dataGrafico,
       advertenciaAlta:
-        "Cálculo sobre ventas completadas. Se toman los artículos con más de " +
+        "Cálculo sobre ventas completadas. Sin ventas recientes toma artículos con más de " +
         dias +
-        " días de registro en el sistema según su primer movimiento registrado.",
+        " días sin ventas registradas. Nunca vendidos incluye todos los productos activos sin ventas registradas.",
     };
   } catch (error) {
     console.error("Error en getProductosSinMovimientoStats:", error);
