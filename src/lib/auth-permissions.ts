@@ -2,7 +2,7 @@ import { cache } from "react";
 import { getSession } from "./auth.server";
 import { TokenPayload } from "./jwt";
 import { prisma } from "./prisma";
-import { parseRoleData } from "./permissions";
+import { parseRoleData, PERMISSION_ALIASES } from "./permissions";
 
 /**
  * Per-request deduplicated user + role lookup via React.cache.
@@ -72,7 +72,10 @@ export async function requirePermission(
   };
 
   if (freshSession.role === "ADMINISTRADOR") return freshSession;
-  if (!freshSession.permissions.includes(permission)) {
+  const userPerms = freshSession.permissions || [];
+  const aliases = PERMISSION_ALIASES[permission] || [];
+  const hasPerm = userPerms.includes(permission) || aliases.some((a) => userPerms.includes(a));
+  if (!hasPerm) {
     throw new Error("No tiene permisos para realizar esta acción.");
   }
 
@@ -93,5 +96,7 @@ export async function hasPermission(
   const s = arguments.length > 1 ? session : await getSession();
   if (!s) return false;
   if (s.role === "ADMINISTRADOR") return true;
-  return s.permissions?.includes(permission) ?? false;
+  const userPerms = s.permissions || [];
+  const aliases = PERMISSION_ALIASES[permission] || [];
+  return userPerms.includes(permission) || aliases.some((a) => userPerms.includes(a));
 }

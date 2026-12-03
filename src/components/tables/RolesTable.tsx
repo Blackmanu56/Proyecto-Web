@@ -48,12 +48,15 @@ interface RolesTableProps {
 const MODULE_COLORS: Record<string, string> = {
   dashboard: "var(--info)",
   productos: "var(--success)",
+  pedidos: "var(--brand)",
   ventas: "var(--brand)",
   caja: "var(--warning)",
+  solicitudes: "var(--info)",
   clientes: "var(--info)",
   proveedores: "var(--success)",
   usuarios: "var(--danger)",
   informes: "var(--warning)",
+  notificaciones: "var(--warning)",
 };
 
 function RolBadge({ activo }: { activo: boolean }) {

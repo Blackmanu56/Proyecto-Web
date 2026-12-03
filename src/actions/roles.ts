@@ -1,7 +1,7 @@
 "use server";
 
 import { requirePermission } from "@/lib/auth-permissions";
-import { ROLE_DESCRIPTIONS,getAllPermissions,parseRoleData,serializeRoleData } from "@/lib/permissions";
+import { ROLE_DESCRIPTIONS,getAllPermissions,parseRoleData,serializeRoleData,LEGACY_PERMISSION_MAP } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
@@ -53,8 +53,8 @@ export async function createRole(data: {
     return { error: "Ya existe un rol con ese nombre." };
   }
 
-  const allPerms = getAllPermissions();
-  const invalidPerms = data.permisos.filter(p => !allPerms.includes(p));
+  const validPerms = new Set([...getAllPermissions(), ...Object.keys(LEGACY_PERMISSION_MAP)]);
+  const invalidPerms = data.permisos.filter(p => !validPerms.has(p));
   if (invalidPerms.length > 0) {
     return { error: `Permisos inválidos: ${invalidPerms.join(", ")}` };
   }
@@ -117,8 +117,8 @@ export async function updateRole(id: number, data: {
     }
   }
 
-  const allPerms = getAllPermissions();
-  const invalidPerms = data.permisos.filter(p => !allPerms.includes(p));
+  const validPerms = new Set([...getAllPermissions(), ...Object.keys(LEGACY_PERMISSION_MAP)]);
+  const invalidPerms = data.permisos.filter(p => !validPerms.has(p));
   if (invalidPerms.length > 0) {
     return { error: `Permisos inválidos: ${invalidPerms.join(", ")}` };
   }
