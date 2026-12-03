@@ -253,6 +253,24 @@ describe("updateProducto", () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
+  it("allows updating product and stockMinimo without sending precioCompra or precioVenta", async () => {
+    const form = productoForm({ stockMinimo: "8" });
+    form.delete("precioCompra");
+    form.delete("precioVenta");
+
+    const result = await updateProducto(10, form);
+
+    expect(result.success).toBe(true);
+    expect(mocks.tx.producto.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 10 },
+      data: expect.objectContaining({
+        stockMinimo: 8,
+        precioCompra: 100,
+        precioVenta: 150,
+      }),
+    }));
+  });
+
   it("revalidates products after a successful edit", async () => {
     const result = await updateProducto(10, productoForm());
 

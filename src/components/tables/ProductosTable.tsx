@@ -1497,7 +1497,7 @@ export default function ProductosTable({
                   className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-sm font-bold text-[var(--text)] transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-brand"
                 >
                   <History size={15} />
-                  Historial de estados
+                  Historial de movimientos
                 </button>
                 {canManageProducts && (
                   <button
@@ -1681,6 +1681,8 @@ export default function ProductosTable({
                 </div>
                 {editingProduct ? (
                   <>
+                    <input type="hidden" name="precioCompra" value={editingProduct.precioCompra} />
+                    <input type="hidden" name="precioVenta" value={editingProduct.precioVenta} />
                     <FormField label="Precio Compra" className="mb-0">
                       <Input
                         type="text"

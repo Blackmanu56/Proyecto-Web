@@ -53,8 +53,8 @@ const productoEditSchema = z.object({
   imagen: z.string().optional().nullable(),
   categoriaId: z.number().int().positive("Seleccione una categoría válida"),
   proveedorId: z.number().int().positive("Seleccione un proveedor válido"),
-  precioCompra: z.number().positive("El precio de compra debe ser mayor a 0"),
-  precioVenta: z.number().positive("El precio de venta debe ser mayor a 0"),
+  precioCompra: z.number().positive("El precio de compra debe ser mayor a 0").optional(),
+  precioVenta: z.number().positive("El precio de venta debe ser mayor a 0").optional(),
   stockMinimo: z.number().int().nonnegative("El stock mínimo no puede ser negativo"),
 });
 
@@ -258,15 +258,30 @@ export async function updateProducto(id: number, formData: FormData) {
   try {
     const session = await requireProductoPermission("productos.editar");
 
+    const rawPrecioCompra = formData.get("precioCompra");
+    const rawPrecioVenta = formData.get("precioVenta");
+    const precioCompra =
+      rawPrecioCompra !== null &&
+      rawPrecioCompra !== "" &&
+      !Number.isNaN(Number(rawPrecioCompra))
+        ? Number(rawPrecioCompra)
+        : undefined;
+    const precioVenta =
+      rawPrecioVenta !== null &&
+      rawPrecioVenta !== "" &&
+      !Number.isNaN(Number(rawPrecioVenta))
+        ? Number(rawPrecioVenta)
+        : undefined;
+
     const rawData = {
       nombre: formData.get("nombre") as string,
-      marca: formData.get("marca") as string || null,
-      codigo: formData.get("codigo") as string || null,
-      imagen: formData.get("imagen") as string || null,
+      marca: (formData.get("marca") as string) || null,
+      codigo: (formData.get("codigo") as string) || null,
+      imagen: (formData.get("imagen") as string) || null,
       categoriaId: Number(formData.get("categoriaId")),
       proveedorId: Number(formData.get("proveedorId")),
-      precioCompra: Number(formData.get("precioCompra")),
-      precioVenta: Number(formData.get("precioVenta")),
+      precioCompra,
+      precioVenta,
       stockMinimo: Number(formData.get("stockMinimo")),
     };
 
@@ -314,6 +329,7 @@ export async function updateProducto(id: number, formData: FormData) {
       // Audit: compute field changes and register edit movement
       const cambios: Array<{ campo: string; anterior: unknown; nuevo: unknown }> = [];
       for (const [key, value] of Object.entries(validation.data)) {
+        if (value === undefined) continue;
         const prev = productoPrevio[key as keyof typeof productoPrevio];
         if (prev !== value) {
           cambios.push({ campo: key, anterior: prev, nuevo: value });
