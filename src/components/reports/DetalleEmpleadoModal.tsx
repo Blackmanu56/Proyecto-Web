@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { EmpleadoDashboardRow } from "@/actions/informes";
-import { Layers, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
 
 interface Props {
   emp: EmpleadoDashboardRow;
@@ -46,14 +46,6 @@ function TipoDot({ tipo }: { tipo: string }) {
 }
 
 export default function DetalleEmpleadoModal({ emp, onClose }: Props) {
-  const modulos = [
-    { label: "Ventas", value: emp.ventasCount },
-    { label: "Stock y Reposición", value: emp.comprasCount + emp.ajustesStockCount },
-    { label: "Caja", value: emp.movimientosCajaCount + emp.cierresCount },
-    { label: "Catálogo y Productos", value: emp.cambiosEstadoProductoCount + emp.ajustesPrecioCount },
-  ];
-  const maxModulo = Math.max(...modulos.map((m) => m.value), 1);
-
   return (
     <Dialog open={true} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-w-2xl w-full max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden">
@@ -111,35 +103,7 @@ export default function DetalleEmpleadoModal({ emp, onClose }: Props) {
             </div>
           </div>
 
-          {/* Distribución por Módulo */}
-          <div>
-            <h3 className="text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-3 flex items-center gap-1.5">
-              <Layers size={14} className="text-[var(--brand)]" />
-              Distribución de Trabajo
-            </h3>
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
-              {modulos.map((m) => {
-                const pct = emp.acciones > 0 ? ((m.value / emp.acciones) * 100).toFixed(0) : "0";
-                return (
-                  <div key={m.label}>
-                    <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-[var(--text-muted)] font-medium">{m.label}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-[var(--text)]">{m.value} acciones</span>
-                        <span className="text-xs text-[var(--text-muted)]">({pct}%)</span>
-                      </div>
-                    </div>
-                    <div className="h-2 bg-[var(--border)] rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-[var(--brand)] rounded-full transition-all duration-300"
-                        style={{ width: `${(m.value / maxModulo) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+
 
           {/* Actividad Reciente en el Período */}
           <div>

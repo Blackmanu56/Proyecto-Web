@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useTransition, useMemo, useCallback, useRef } from "react";
 import {
   getReporteCierres,
   getCierresMensuales,
@@ -62,13 +62,19 @@ function CierresTable({
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginatedRows = isPrint ? rows : rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <div>
+    <div ref={tableRef}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[850px]">
           <thead>
@@ -152,7 +158,7 @@ function CierresTable({
                 value={pageSize}
                 onChange={(e) => {
                   setPageSize(Number(e.target.value));
-                  setPage(1);
+                  handlePageChange(1);
                 }}
                 className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
               >
@@ -164,7 +170,7 @@ function CierresTable({
 
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setPage(1)}
+                onClick={() => handlePageChange(1)}
                 disabled={currentPage <= 1}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Primera página"
@@ -172,7 +178,7 @@ function CierresTable({
                 <ChevronsLeft size={14} />
               </button>
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                 disabled={currentPage <= 1}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Página anterior"
@@ -183,7 +189,7 @@ function CierresTable({
                 Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
               </span>
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
                 disabled={currentPage >= totalPages}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Página siguiente"
@@ -191,7 +197,7 @@ function CierresTable({
                 <ChevronRight size={14} />
               </button>
               <button
-                onClick={() => setPage(totalPages)}
+                onClick={() => handlePageChange(totalPages)}
                 disabled={currentPage >= totalPages}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Última página"
@@ -607,8 +613,8 @@ export default function CierresReport({ initialData, usuarios }: Props) {
                             </td>
                           </tr>
                           {expandedMes === m.mes && (
-                            <tr>
-                              <td colSpan={6} className="p-0 bg-[var(--panel)]/40 print:bg-white">
+                            <tr className="print:hidden">
+                              <td colSpan={6} className="p-0 bg-[var(--panel)]/40">
                                 <div className="px-4 py-4">
                                   {loadingMes ? (
                                     <div className="flex justify-center py-8">

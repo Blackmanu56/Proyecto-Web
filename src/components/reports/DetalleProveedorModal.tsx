@@ -79,12 +79,12 @@ export default function DetalleProveedorModal({
 
   const renderSortIndicator = (key: SortKeyModal) => {
     if (sortKey !== key) {
-      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50" />;
+      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
     return sortDir === "asc" ? (
-      <ArrowUp size={12} className="text-[var(--brand)]" />
+      <ArrowUp size={12} className="text-[var(--brand)] print:hidden" />
     ) : (
-      <ArrowDown size={12} className="text-[var(--brand)]" />
+      <ArrowDown size={12} className="text-[var(--brand)] print:hidden" />
     );
   };
 

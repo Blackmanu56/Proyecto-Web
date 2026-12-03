@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { formatCurrency } from "@/lib/utils";
 import DetalleVentaModal from "./DetalleVentaModal";
 import TicketModal from "./TicketModal";
@@ -42,6 +42,12 @@ export default function DetalleView({
   const [ticketVentaId, setTicketVentaId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const totalPages = Math.max(1, Math.ceil(sortedVentas.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -52,12 +58,12 @@ export default function DetalleView({
 
   const renderSortIndicator = (key: SortKey) => {
     if (sortKey !== key) {
-      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50" />;
+      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
     return sortDir === "asc" ? (
-      <ArrowUp size={12} className="text-[var(--brand)]" />
+      <ArrowUp size={12} className="text-[var(--brand)] print:hidden" />
     ) : (
-      <ArrowDown size={12} className="text-[var(--brand)]" />
+      <ArrowDown size={12} className="text-[var(--brand)] print:hidden" />
     );
   };
 
@@ -91,7 +97,7 @@ export default function DetalleView({
         </button>
       </div>
 
-      <div className="bg-[var(--panel)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+      <div ref={tableRef} className="bg-[var(--panel)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -203,7 +209,7 @@ export default function DetalleView({
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
-                    setPage(1);
+                    handlePageChange(1);
                   }}
                   className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                 >
@@ -215,7 +221,7 @@ export default function DetalleView({
 
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setPage(1)}
+                  onClick={() => handlePageChange(1)}
                   disabled={currentPage <= 1}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Primera página"
@@ -223,7 +229,7 @@ export default function DetalleView({
                   <ChevronsLeft size={14} />
                 </button>
                 <button
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                   disabled={currentPage <= 1}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Página anterior"
@@ -234,7 +240,7 @@ export default function DetalleView({
                   Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
                 </span>
                 <button
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
                   disabled={currentPage >= totalPages}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Página siguiente"
@@ -242,7 +248,7 @@ export default function DetalleView({
                   <ChevronRight size={14} />
                 </button>
                 <button
-                  onClick={() => setPage(totalPages)}
+                  onClick={() => handlePageChange(totalPages)}
                   disabled={currentPage >= totalPages}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Última página"

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import type { ReporteProducto } from "@/actions/informes";
 import { formatCurrency } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsRight,
+  Printer,
 } from "lucide-react";
 
 interface Props {
@@ -74,6 +75,12 @@ export default function ProductosDetalleView({
   // Paginación
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const handleSort = (field: SortField) => {
     if (sortField !== field) {
@@ -170,13 +177,29 @@ export default function ProductosDetalleView({
     });
   }, [filtered, sortField, sortOrder]);
 
+  // Impresión
+  const [printSection, setPrintSection] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (printSection) {
+      const t = setTimeout(() => {
+        window.print();
+        setPrintSection(null);
+      }, 100);
+      return () => clearTimeout(t);
+    }
+  }, [printSection]);
+
   // Paginación
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginated = useMemo(() => {
+    if (printSection === "detalle") {
+      return sorted;
+    }
     const start = (currentPage - 1) * pageSize;
     return sorted.slice(start, start + pageSize);
-  }, [sorted, currentPage, pageSize]);
+  }, [sorted, currentPage, pageSize, printSection]);
 
   const hasActiveFilters =
     Boolean(search) ||
@@ -196,24 +219,37 @@ export default function ProductosDetalleView({
 
   const renderSortIndicator = (field: SortField) => {
     if (sortField !== field) {
-      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50" />;
+      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
     return sortOrder === "asc" ? (
-      <ArrowUp size={12} className="text-[var(--brand)]" />
+      <ArrowUp size={12} className="text-[var(--brand)] print:hidden" />
     ) : (
-      <ArrowDown size={12} className="text-[var(--brand)]" />
+      <ArrowDown size={12} className="text-[var(--brand)] print:hidden" />
     );
   };
 
   return (
-    <div className="space-y-4">
+    <div
+      className="report-section space-y-4"
+      data-section-id="detalle"
+      data-print-active={printSection === "detalle" || printSection === null ? "true" : null}
+    >
       {/* 1. Encabezado */}
-      <div className="flex items-center justify-between mb-2">
-        <h3 className={sectionHeaderClass}>Detalle de Productos</h3>
+      <div className="flex items-center justify-between mb-2 print:hidden">
+        <h3 className={sectionHeaderClass}>
+          Detalle de Productos ({filtered.length} productos)
+        </h3>
+        <button
+          onClick={() => setPrintSection("detalle")}
+          className="p-1.5 rounded-lg bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--brand)] hover:bg-[var(--border)] transition print:hidden"
+          title="Imprimir tabla"
+        >
+          <Printer size={12} />
+        </button>
       </div>
 
       {/* 2. Contenedor integrado */}
-      <div className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+      <div ref={tableRef} className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
         {/* Barra de filtros */}
         <div className="print:hidden p-4 border-b border-[var(--border)] print:border-gray-300 bg-[var(--panel)]/40 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
@@ -329,9 +365,9 @@ export default function ProductosDetalleView({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todos">Todos los niveles</SelectItem>
-                  <SelectItem value="normal">Normal (suficiente)</SelectItem>
-                  <SelectItem value="bajo">Bajo (por debajo del mínimo)</SelectItem>
-                  <SelectItem value="sinStock">Sin stock (0 unidades)</SelectItem>
+                  <SelectItem value="normal">Con stock</SelectItem>
+                  <SelectItem value="bajo">Stock crítico</SelectItem>
+                  <SelectItem value="sinStock">Sin stock</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -475,7 +511,7 @@ export default function ProductosDetalleView({
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
+                            className={`w-2 h-2 rounded-full shrink-0 print:hidden ${
                               !p.activo
                                 ? "bg-gray-500/40"
                                 : isSinStock
@@ -486,7 +522,7 @@ export default function ProductosDetalleView({
                             }`}
                           />
                           <div
-                            className={`font-semibold ${
+                            className={`font-semibold print:text-black ${
                               !p.activo
                                 ? "text-[var(--text-muted)]"
                                 : isSinStock
@@ -500,12 +536,12 @@ export default function ProductosDetalleView({
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-[var(--text-muted)]">{p.categoria}</td>
-                      <td className="px-4 py-3 text-[var(--text-muted)]">{p.proveedor}</td>
-                      <td className="px-4 py-3 text-right text-[var(--text-muted)]">
+                      <td className="px-4 py-3 text-[var(--text-muted)] print:text-gray-700">{p.categoria}</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)] print:text-gray-700">{p.proveedor}</td>
+                      <td className="px-4 py-3 text-right text-[var(--text-muted)] print:text-gray-700">
                         {formatCurrency(p.precioCompra)}
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-400">
+                      <td className="px-4 py-3 text-right font-bold text-emerald-400 print:text-green-700">
                         {formatCurrency(p.precioVenta)}
                       </td>
                       <td className="px-4 py-3 text-right font-bold">
@@ -514,10 +550,10 @@ export default function ProductosDetalleView({
                             !p.activo
                               ? "text-[var(--text-muted)]"
                               : isSinStock
-                              ? "text-red-400"
+                              ? "text-red-400 print:text-red-700"
                               : isStockBajo
-                              ? "text-amber-400"
-                              : "text-white"
+                              ? "text-amber-400 print:text-amber-700"
+                              : "text-white print:text-black"
                           }
                         >
                           {p.cantidad}
@@ -560,7 +596,7 @@ export default function ProductosDetalleView({
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
-                    setPage(1);
+                    handlePageChange(1);
                   }}
                   className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                 >
@@ -573,7 +609,7 @@ export default function ProductosDetalleView({
 
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setPage(1)}
+                  onClick={() => handlePageChange(1)}
                   disabled={currentPage <= 1}
                   className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                   title="Primera página"
@@ -581,7 +617,7 @@ export default function ProductosDetalleView({
                   <ChevronsLeft size={16} />
                 </button>
                 <button
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                   disabled={currentPage <= 1}
                   className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                   title="Página anterior"
@@ -592,7 +628,7 @@ export default function ProductosDetalleView({
                   Página {currentPage} de {totalPages}
                 </span>
                 <button
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
                   disabled={currentPage >= totalPages}
                   className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                   title="Página siguiente"
@@ -600,7 +636,7 @@ export default function ProductosDetalleView({
                   <ChevronRight size={16} />
                 </button>
                 <button
-                  onClick={() => setPage(totalPages)}
+                  onClick={() => handlePageChange(totalPages)}
                   disabled={currentPage >= totalPages}
                   className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                   title="Última página"

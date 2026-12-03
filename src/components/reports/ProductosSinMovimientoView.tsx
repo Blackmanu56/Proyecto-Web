@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition, useMemo } from "react";
+import React, { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import type {
   ProductosSinMovimientoStats,
   ProductoSinVentaRow,
@@ -45,6 +45,12 @@ export default function ProductosSinMovimientoView() {
   // Paginación
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   // Cargar datos al cambiar los días
   useEffect(() => {
@@ -111,7 +117,7 @@ export default function ProductosSinMovimientoView() {
       </div>
 
       {/* 2. Contenedor principal integrado */}
-      <div className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+      <div ref={tableRef} className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
         {/* Controles: switch de modo + selector de días + buscador */}
         <div className="print:hidden p-4 border-b border-[var(--border)] print:border-gray-300 bg-[var(--panel)]/40 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -318,14 +324,7 @@ export default function ProductosSinMovimientoView() {
           )}
         </div>
 
-        {/* 4. Nota sobre altas recientes */}
-        {stats && stats.creadosRecientemente > 0 && (
-          <div className="px-4 py-2 bg-[var(--panel)]/30 border-t border-[var(--border)] text-[11px] text-[var(--text-muted)]">
-            * Se han excluido <strong>{stats.creadosRecientemente}</strong> producto(s) creados recientemente en los últimos {dias} días para no clasificarlos erróneamente como inactivos.
-          </div>
-        )}
-
-        {/* 5. Barra de paginación */}
+        {/* 4. Barra de paginación */}
         {totalItems > 0 && (
           <div className="print:hidden flex items-center justify-between px-4 py-3 border-t border-[var(--border)] bg-[var(--panel)]/50 gap-4 flex-wrap text-xs text-[var(--text-muted)]">
             <div className="flex items-center gap-2">
@@ -349,7 +348,7 @@ export default function ProductosSinMovimientoView() {
                   value={pageSize}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
-                    setPage(1);
+                    handlePageChange(1);
                   }}
                   className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                 >
@@ -361,7 +360,7 @@ export default function ProductosSinMovimientoView() {
 
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setPage(1)}
+                  onClick={() => handlePageChange(1)}
                   disabled={currentPage <= 1}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Primera página"
@@ -369,7 +368,7 @@ export default function ProductosSinMovimientoView() {
                   <ChevronsLeft size={14} />
                 </button>
                 <button
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                   disabled={currentPage <= 1}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Página anterior"
@@ -380,7 +379,7 @@ export default function ProductosSinMovimientoView() {
                   Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
                 </span>
                 <button
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
                   disabled={currentPage >= totalPages}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Página siguiente"
@@ -388,7 +387,7 @@ export default function ProductosSinMovimientoView() {
                   <ChevronRight size={14} />
                 </button>
                 <button
-                  onClick={() => setPage(totalPages)}
+                  onClick={() => handlePageChange(totalPages)}
                   disabled={currentPage >= totalPages}
                   className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                   title="Última página"

@@ -50,7 +50,10 @@
   footer,
   button,
   .print\:hidden,
-  [class*="print:hidden"] {
+  [class*="print:hidden"],
+  .lucide-arrow-up-down,
+  .lucide-arrow-up,
+  .lucide-arrow-down {
     display: none !important;
   }
 

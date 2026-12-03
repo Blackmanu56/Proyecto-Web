@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import type { ProveedorReposicionRow } from "@/actions/informes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,12 @@ export default function ProductosReposicionView({
   // Paginación vista Por producto
   const [pageProd, setPageProd] = useState(1);
   const [pageSizeProd, setPageSizeProd] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPageProd(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   // Modal de Detalle por Proveedor
   const [selectedProveedor, setSelectedProveedor] = useState<{
@@ -199,7 +205,7 @@ export default function ProductosReposicionView({
 
         {/* ── A. VISTA POR PRODUCTO (PREDETERMINADA) ── */}
         {viewMode === "porProducto" && (
-          <div>
+          <div ref={tableRef}>
             {/* Filtros Por producto */}
             <div className="print:hidden p-4 border-b border-[var(--border)] bg-[var(--panel)]/20 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -212,7 +218,7 @@ export default function ProductosReposicionView({
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
                     <input
                       type="text"
-                      placeholder="Nombre o código..."
+                      placeholder="Buscar por nombre..."
                       value={search}
                       onChange={(e) => {
                         setSearch(e.target.value);
@@ -349,16 +355,9 @@ export default function ProductosReposicionView({
                                   isSinStock ? "bg-red-500" : "bg-amber-500"
                                 }`}
                               />
-                              <div>
-                                <div className={`font-semibold ${isSinStock ? "text-red-300" : "text-amber-300"}`}>
-                                  {p.producto}
-                                </div>
-                                {p.codigo && p.codigo !== "-" && (
-                                  <div className="text-[11px] text-[var(--text-muted)] font-mono">
-                                    {p.codigo}
-                                  </div>
-                                )}
-                              </div>
+                              <span className={`font-semibold ${isSinStock ? "text-red-300" : "text-amber-300"}`}>
+                                {p.producto}
+                              </span>
                             </div>
                           </td>
                           <td className="px-4 py-3 text-[var(--text-muted)]">{p.categoria}</td>
@@ -406,7 +405,7 @@ export default function ProductosReposicionView({
                       value={pageSizeProd}
                       onChange={(e) => {
                         setPageSizeProd(Number(e.target.value));
-                        setPageProd(1);
+                        handlePageChange(1);
                       }}
                       className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                     >
@@ -419,7 +418,7 @@ export default function ProductosReposicionView({
 
                   <div className="flex items-center gap-1">
                     <button
-                      onClick={() => setPageProd(1)}
+                      onClick={() => handlePageChange(1)}
                       disabled={currentPageProd <= 1}
                       className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                       title="Primera página"
@@ -427,7 +426,7 @@ export default function ProductosReposicionView({
                       <ChevronsLeft size={16} />
                     </button>
                     <button
-                      onClick={() => setPageProd((p) => Math.max(1, p - 1))}
+                      onClick={() => handlePageChange(Math.max(1, currentPageProd - 1))}
                       disabled={currentPageProd <= 1}
                       className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                       title="Página anterior"
@@ -438,7 +437,7 @@ export default function ProductosReposicionView({
                       Página {currentPageProd} de {totalPagesProd}
                     </span>
                     <button
-                      onClick={() => setPageProd((p) => Math.min(totalPagesProd, p + 1))}
+                      onClick={() => handlePageChange(Math.min(totalPagesProd, currentPageProd + 1))}
                       disabled={currentPageProd >= totalPagesProd}
                       className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                       title="Página siguiente"
@@ -446,7 +445,7 @@ export default function ProductosReposicionView({
                       <ChevronRight size={16} />
                     </button>
                     <button
-                      onClick={() => setPageProd(totalPagesProd)}
+                      onClick={() => handlePageChange(totalPagesProd)}
                       disabled={currentPageProd >= totalPagesProd}
                       className="p-1 rounded hover:bg-[var(--border)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--text-muted)]"
                       title="Última página"

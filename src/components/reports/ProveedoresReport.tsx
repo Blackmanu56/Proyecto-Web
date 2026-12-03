@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useTransition, useRef } from "react";
 import type { ProveedoresDashboard, ProveedoresDashboardFilters, ProveedorTablaRow } from "@/actions/informes";
 import { getProveedoresDashboard } from "@/actions/informes";
 import ChartWrapper, { CHART_COLORS } from "@/components/ui/ChartWrapper";
@@ -33,7 +33,7 @@ const sectionHeaderClass =
   "text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider";
 
 const tableCellHeader =
-  "px-4 py-3 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider";
+  "px-4 py-3 print:px-1.5 print:py-1.5 text-xs print:text-[10px] font-bold text-[var(--text-muted)] print:text-gray-800 uppercase tracking-wider";
 
 const printButtonClass =
   "p-1.5 rounded-lg bg-[var(--border)] text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--border)] transition print:hidden";
@@ -134,14 +134,22 @@ function TablaProveedoresSection({
   search,
   onSearch,
   onViewDetail,
+  isPrint,
 }: {
   data: ProveedoresDashboard;
   search: string;
   onSearch: (v: string) => void;
   onViewDetail: (r: ProveedorTablaRow) => void;
+  isPrint?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const [sortKey, setSortKey] = useState<SortKeyProveedor | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
@@ -162,12 +170,12 @@ function TablaProveedoresSection({
 
   const renderSortIndicator = (key: SortKeyProveedor) => {
     if (sortKey !== key) {
-      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50" />;
+      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
     return sortDir === "asc" ? (
-      <ArrowUp size={12} className="text-[var(--brand)]" />
+      <ArrowUp size={12} className="text-[var(--brand)] print:hidden" />
     ) : (
-      <ArrowDown size={12} className="text-[var(--brand)]" />
+      <ArrowDown size={12} className="text-[var(--brand)] print:hidden" />
     );
   };
 
@@ -243,7 +251,7 @@ function TablaProveedoresSection({
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const paginaActual = Math.min(page, totalPages);
-  const filas = sorted.slice((paginaActual - 1) * pageSize, paginaActual * pageSize);
+  const filas = isPrint ? sorted : sorted.slice((paginaActual - 1) * pageSize, paginaActual * pageSize);
 
   if (data.proveedores.length === 0) {
     return (
@@ -255,7 +263,7 @@ function TablaProveedoresSection({
   }
 
   return (
-    <div className="bg-[var(--panel)] border border-[var(--border)] rounded-xl overflow-hidden">
+    <div ref={tableRef} className="bg-[var(--panel)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
       <div className="print:hidden flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
         <Search size={16} className="text-[var(--text-muted)] shrink-0" />
         <label className="text-xs font-semibold text-[var(--text-muted)] shrink-0">Buscar proveedor</label>
@@ -270,17 +278,17 @@ function TablaProveedoresSection({
           className={inputClass}
         />
       </div>
-      <div className="overflow-x-auto scrollbar-thin">
-        <table className="w-full text-sm min-w-[780px]">
+      <div className="overflow-x-auto scrollbar-thin print:overflow-visible">
+        <table className="w-full text-sm min-w-[780px] print:min-w-0 print:w-full print:text-[10px]">
           <thead>
-            <tr className="border-b border-[var(--border)] whitespace-nowrap bg-[var(--card)]">
+            <tr className="border-b border-[var(--border)] print:border-gray-300 whitespace-nowrap print:whitespace-normal bg-[var(--card)] print:bg-gray-100">
               <th onClick={() => handleSort("nombre")} className={tableCellHeader + " text-left cursor-pointer select-none hover:text-[var(--text)] transition-colors"}>
                 <span className="inline-flex items-center gap-1">
                   Proveedor
                   {renderSortIndicator("nombre")}
                 </span>
               </th>
-              <th onClick={() => handleSort("contacto")} className={tableCellHeader + " text-left cursor-pointer select-none hover:text-[var(--text)] transition-colors"}>
+              <th onClick={() => handleSort("contacto")} className={tableCellHeader + " text-left cursor-pointer select-none hover:text-[var(--text)] transition-colors print:hidden"}>
                 <span className="inline-flex items-center gap-1">
                   Contacto
                   {renderSortIndicator("contacto")}
@@ -325,7 +333,7 @@ function TablaProveedoresSection({
               <th className={tableCellHeader + " text-center print:hidden"}>Det.</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[var(--border)]">
+          <tbody className="divide-y divide-[var(--border)] print:divide-gray-300">
             {filas.map((r) => {
               const repo = repoMap.get(r.proveedorId);
               return (
@@ -334,17 +342,17 @@ function TablaProveedoresSection({
                   className="hover:bg-[var(--card)] cursor-pointer transition-colors"
                   onClick={() => onViewDetail(r)}
                 >
-                  <td className="px-4 py-3 font-semibold text-[var(--text)]">{r.nombre}</td>
-                  <td className="px-4 py-3 text-[var(--text-secondary)]">{r.email === "—" ? r.telefono : r.email}</td>
-                  <td className="px-4 py-3 text-right text-[var(--text)]">{r.totalProductos}</td>
-                  <td className="px-4 py-3 text-right text-[var(--text)]">{repo?.aReponer ?? 0}</td>
-                  <td className="px-4 py-3 text-right text-[var(--text)]">{repo?.sinStock ?? 0}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-[var(--text)]">{formatCurrency(r.totalGastado)}</td>
-                  <td className="px-4 py-3 text-[var(--text-secondary)]">
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 font-semibold text-[var(--text)] print:text-black print:text-[10px] print:break-words">{r.nombre}</td>
+                  <td className="px-4 py-3 print:hidden text-[var(--text-secondary)]">{r.email === "—" ? r.telefono : r.email}</td>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-right text-[var(--text)] print:text-gray-800 print:text-[10px]">{r.totalProductos}</td>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-right text-[var(--text)] print:text-gray-800 print:text-[10px]">{repo?.aReponer ?? 0}</td>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-right text-[var(--text)] print:text-gray-800 print:text-[10px]">{repo?.sinStock ?? 0}</td>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-right font-semibold text-[var(--text)] print:text-black print:text-[10px]">{formatCurrency(r.totalGastado)}</td>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-[var(--text-secondary)] print:text-gray-700 print:text-[10px] whitespace-nowrap">
                     {r.ultimaCompra ? formatDateShort(new Date(r.ultimaCompra)) : "—"}
                   </td>
-                  <td className="px-4 py-3 text-center">
-                    <Badge variant={r.activo ? "success" : "danger"}>{r.activo ? "Activo" : "Inactivo"}</Badge>
+                  <td className="px-4 py-3 print:px-1.5 print:py-1 text-center">
+                    <Badge variant={r.activo ? "success" : "danger"} className="print:text-[9px] print:px-1 print:py-0">{r.activo ? "Activo" : "Inactivo"}</Badge>
                   </td>
                   <td className="px-4 py-3 text-center print:hidden">
                     <Button
@@ -390,7 +398,7 @@ function TablaProveedoresSection({
                 value={pageSize}
                 onChange={(e) => {
                   setPageSize(Number(e.target.value));
-                  setPage(1);
+                  handlePageChange(1);
                 }}
                 className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
               >
@@ -402,7 +410,7 @@ function TablaProveedoresSection({
 
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setPage(1)}
+                onClick={() => handlePageChange(1)}
                 disabled={paginaActual <= 1}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Primera página"
@@ -410,7 +418,7 @@ function TablaProveedoresSection({
                 <ChevronsLeft size={14} />
               </button>
               <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => handlePageChange(Math.max(1, paginaActual - 1))}
                 disabled={paginaActual <= 1}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Página anterior"
@@ -421,7 +429,7 @@ function TablaProveedoresSection({
                 Página <strong>{paginaActual}</strong> de <strong>{totalPages}</strong>
               </span>
               <button
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => handlePageChange(Math.min(totalPages, paginaActual + 1))}
                 disabled={paginaActual >= totalPages}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Página siguiente"
@@ -429,7 +437,7 @@ function TablaProveedoresSection({
                 <ChevronRight size={14} />
               </button>
               <button
-                onClick={() => setPage(totalPages)}
+                onClick={() => handlePageChange(totalPages)}
                 disabled={paginaActual >= totalPages}
                 className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                 title="Última página"
@@ -717,16 +725,22 @@ export default function ProveedoresReport({ initialData, userRole }: Props) {
 
         {/* ── 2. SUBMÓDULO DETALLE DE PROVEEDORES ── */}
         {activeSubView === "detalle" && (
-          <div className="report-section" data-section-id="tabla" data-print-active={printActive("tabla")}>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className={sectionHeaderClass}>Detalle de Proveedores</h3>
+          <div
+            className="report-section space-y-4"
+            data-section-id="tabla"
+            data-print-active={printSection === "tabla" || printSection === null ? "true" : null}
+          >
+            <div className="flex items-center justify-between mb-2 print:hidden">
+              <h3 className={sectionHeaderClass}>
+                Detalle de Proveedores ({data.proveedores.length} proveedores)
+              </h3>
               <button
                 type="button"
-                className={printButtonClass}
+                className="p-1.5 rounded-lg bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--brand)] hover:bg-[var(--border)] transition print:hidden"
                 onClick={() => setPrintSection("tabla")}
-                title="Imprimir esta sección"
+                title="Imprimir tabla"
               >
-                <Printer size={14} />
+                <Printer size={12} />
               </button>
             </div>
             <TablaProveedoresSection
@@ -734,6 +748,7 @@ export default function ProveedoresReport({ initialData, userRole }: Props) {
               search={filtros.search ?? ""}
               onSearch={(v) => setFiltros((f) => ({ ...f, search: v }))}
               onViewDetail={(r) => setSelectedProveedor(r)}
+              isPrint={printSection === "tabla"}
             />
           </div>
         )}

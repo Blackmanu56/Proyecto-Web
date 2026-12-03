@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import type { ClientesDashboard } from "@/actions/informes";
 import ChartWrapper, { CHART_COLORS } from "@/components/ui/ChartWrapper";
 import { Badge } from "@/components/ui/badge";
@@ -126,12 +126,24 @@ export default function ClientesReport({ initialData }: Props) {
   const [filtroActividad, setFiltroActividad] = useState<"todos" | "con_compras" | "sin_compras">("todos");
   const [pageDetalle, setPageDetalle] = useState(1);
   const [pageSizeDetalle, setPageSizeDetalle] = useState(20);
+  const tableDetalleRef = useRef<HTMLDivElement>(null);
+
+  const handlePageDetalleChange = (newPage: number) => {
+    setPageDetalle(newPage);
+    tableDetalleRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   // Submódulo Clientes sin compras recientes
   const [modoSinCompras, setModoSinCompras] = useState<"recientes" | "nunca">("recientes");
   const [diasSinComprar, setDiasSinComprar] = useState<number>(90);
   const [pageSinCompras, setPageSinCompras] = useState(1);
   const [pageSizeSinCompras, setPageSizeSinCompras] = useState(20);
+  const tableSinComprasRef = useRef<HTMLDivElement>(null);
+
+  const handlePageSinComprasChange = (newPage: number) => {
+    setPageSinCompras(newPage);
+    tableSinComprasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const [printSection, setPrintSection] = useState<string | null>(null);
   useEffect(() => {
@@ -271,12 +283,12 @@ export default function ClientesReport({ initialData }: Props) {
 
   const renderSortIndicator = (key: SortKey) => {
     if (sortKey !== key) {
-      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50" />;
+      return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
     return sortDir === "asc" ? (
-      <ArrowUp size={12} className="text-[var(--brand)]" />
+      <ArrowUp size={12} className="text-[var(--brand)] print:hidden" />
     ) : (
-      <ArrowDown size={12} className="text-[var(--brand)]" />
+      <ArrowDown size={12} className="text-[var(--brand)] print:hidden" />
     );
   };
 
@@ -547,7 +559,7 @@ export default function ClientesReport({ initialData }: Props) {
                 <Printer size={12} />
               </button>
             </div>
-            <div className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+            <div ref={tableDetalleRef} className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
               {/* Barra de filtros conjuntos: Buscador + Estado + Actividad Comercial + Contador */}
               <div className="print:hidden p-4 border-b border-[var(--border)] print:border-gray-300 bg-[var(--panel)]/40 space-y-3">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -776,7 +788,7 @@ export default function ClientesReport({ initialData }: Props) {
                         value={pageSizeDetalle}
                         onChange={(e) => {
                           setPageSizeDetalle(Number(e.target.value));
-                          setPageDetalle(1);
+                          handlePageDetalleChange(1);
                         }}
                         className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                       >
@@ -788,7 +800,7 @@ export default function ClientesReport({ initialData }: Props) {
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => setPageDetalle(1)}
+                        onClick={() => handlePageDetalleChange(1)}
                         disabled={currentPageDetalle <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Primera página"
@@ -796,7 +808,7 @@ export default function ClientesReport({ initialData }: Props) {
                         <ChevronsLeft size={14} />
                       </button>
                       <button
-                        onClick={() => setPageDetalle((p) => Math.max(1, p - 1))}
+                        onClick={() => handlePageDetalleChange(Math.max(1, currentPageDetalle - 1))}
                         disabled={currentPageDetalle <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página anterior"
@@ -807,7 +819,7 @@ export default function ClientesReport({ initialData }: Props) {
                         Página <strong>{currentPageDetalle}</strong> de <strong>{totalPagesDetalle}</strong>
                       </span>
                       <button
-                        onClick={() => setPageDetalle((p) => Math.min(totalPagesDetalle, p + 1))}
+                        onClick={() => handlePageDetalleChange(Math.min(totalPagesDetalle, currentPageDetalle + 1))}
                         disabled={currentPageDetalle >= totalPagesDetalle}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página siguiente"
@@ -815,7 +827,7 @@ export default function ClientesReport({ initialData }: Props) {
                         <ChevronRight size={14} />
                       </button>
                       <button
-                        onClick={() => setPageDetalle(totalPagesDetalle)}
+                        onClick={() => handlePageDetalleChange(totalPagesDetalle)}
                         disabled={currentPageDetalle >= totalPagesDetalle}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Última página"
@@ -844,7 +856,7 @@ export default function ClientesReport({ initialData }: Props) {
               </button>
             </div>
 
-            <div className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+            <div ref={tableSinComprasRef} className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
               {/* Controles de filtro y tiempo */}
               <div className="print:hidden p-4 border-b border-[var(--border)] print:border-gray-300 bg-[var(--panel)]/40 flex flex-wrap items-center justify-between gap-3">
                 {/* Switch de modo: Sin compras recientes / Nunca compraron */}
@@ -1002,7 +1014,7 @@ export default function ClientesReport({ initialData }: Props) {
                         value={pageSizeSinCompras}
                         onChange={(e) => {
                           setPageSizeSinCompras(Number(e.target.value));
-                          setPageSinCompras(1);
+                          handlePageSinComprasChange(1);
                         }}
                         className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                       >
@@ -1014,7 +1026,7 @@ export default function ClientesReport({ initialData }: Props) {
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => setPageSinCompras(1)}
+                        onClick={() => handlePageSinComprasChange(1)}
                         disabled={currentPageSinCompras <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Primera página"
@@ -1022,7 +1034,7 @@ export default function ClientesReport({ initialData }: Props) {
                         <ChevronsLeft size={14} />
                       </button>
                       <button
-                        onClick={() => setPageSinCompras((p) => Math.max(1, p - 1))}
+                        onClick={() => handlePageSinComprasChange(Math.max(1, currentPageSinCompras - 1))}
                         disabled={currentPageSinCompras <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página anterior"
@@ -1033,7 +1045,7 @@ export default function ClientesReport({ initialData }: Props) {
                         Página <strong>{currentPageSinCompras}</strong> de <strong>{totalPagesSinCompras}</strong>
                       </span>
                       <button
-                        onClick={() => setPageSinCompras((p) => Math.min(totalPagesSinCompras, p + 1))}
+                        onClick={() => handlePageSinComprasChange(Math.min(totalPagesSinCompras, currentPageSinCompras + 1))}
                         disabled={currentPageSinCompras >= totalPagesSinCompras}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página siguiente"
@@ -1041,7 +1053,7 @@ export default function ClientesReport({ initialData }: Props) {
                         <ChevronRight size={14} />
                       </button>
                       <button
-                        onClick={() => setPageSinCompras(totalPagesSinCompras)}
+                        onClick={() => handlePageSinComprasChange(totalPagesSinCompras)}
                         disabled={currentPageSinCompras >= totalPagesSinCompras}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Última página"

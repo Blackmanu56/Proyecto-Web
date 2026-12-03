@@ -138,7 +138,6 @@ export default function DetalleReposicionModal({
                         <th className="px-3 py-2.5 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider">Marca</th>
                         <th className="px-3 py-2.5 text-right font-bold text-[var(--text-muted)] uppercase tracking-wider">Stock Actual</th>
                         <th className="px-3 py-2.5 text-right font-bold text-[var(--text-muted)] uppercase tracking-wider">Mínimo</th>
-                        <th className="px-3 py-2.5 text-right font-bold text-amber-400 uppercase tracking-wider">Déficit</th>
                         <th className="px-3 py-2.5 text-center font-bold text-[var(--text-muted)] uppercase tracking-wider">Estado</th>
                       </tr>
                     </thead>
@@ -147,13 +146,11 @@ export default function DetalleReposicionModal({
                         <tr key={d.proveedorId + (d.codigo || "") + d.producto} className="hover:bg-[var(--border)]/30 transition-colors">
                           <td className="px-3 py-2.5 font-medium text-[var(--text)]">
                             <p className="font-medium text-[var(--text)]">{d.producto}</p>
-                            {d.codigo && <p className="text-[10px] text-[var(--text-muted)] font-mono">{d.codigo}</p>}
                           </td>
                           <td className="px-3 py-2.5 text-[var(--text-secondary)]">{d.categoria}</td>
                           <td className="px-3 py-2.5 text-[var(--text-secondary)]">{d.marca}</td>
                           <td className="px-3 py-2.5 text-right font-bold text-[var(--text)] font-mono">{d.stockActual}</td>
                           <td className="px-3 py-2.5 text-right text-[var(--text-muted)] font-mono">{d.stockMinimo}</td>
-                          <td className="px-3 py-2.5 text-right font-bold text-amber-400 font-mono">+{d.deficit}</td>
                           <td className="px-3 py-2.5 text-center">
                             <Badge variant={d.estado === "Sin stock" ? "danger" : "warning"}>{d.estado}</Badge>
                           </td>

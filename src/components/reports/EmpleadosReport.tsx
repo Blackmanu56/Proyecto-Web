@@ -24,7 +24,7 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition, useRef } from "react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie,
   PieChart as RePie, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -147,6 +147,12 @@ export default function EmpleadosReport({ initialData }: Props) {
   const [actividadTipo, setActividadTipo] = useState("");
   const [actividadPage, setActividadPage] = useState(1);
   const [actividadPageSize, setActividadPageSize] = useState(20);
+  const actividadTableRef = useRef<HTMLDivElement>(null);
+
+  const handleActividadPageChange = (newPage: number) => {
+    setActividadPage(newPage);
+    actividadTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   // Módulos y tipos únicos presentes en las actividades
   const availableModulos = useMemo(() => {
@@ -701,7 +707,7 @@ export default function EmpleadosReport({ initialData }: Props) {
               <h3 className={sectionHeaderClass}>Historial de Actividades</h3>
             </div>
 
-            <div className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
+            <div ref={actividadTableRef} className="bg-[var(--card)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
               {/* Filtros contextuales integrados */}
               <div className="print:hidden p-4 border-b border-[var(--border)] print:border-gray-300 bg-[var(--panel)]/40 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -879,7 +885,7 @@ export default function EmpleadosReport({ initialData }: Props) {
                         value={actividadPageSize}
                         onChange={(e) => {
                           setActividadPageSize(Number(e.target.value));
-                          setActividadPage(1);
+                          handleActividadPageChange(1);
                         }}
                         className="bg-[var(--card)] border border-[var(--border)] rounded px-2 py-1 text-xs text-[var(--text)] focus:outline-none"
                       >
@@ -891,7 +897,7 @@ export default function EmpleadosReport({ initialData }: Props) {
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => setActividadPage(1)}
+                        onClick={() => handleActividadPageChange(1)}
                         disabled={currentPage <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Primera página"
@@ -899,7 +905,7 @@ export default function EmpleadosReport({ initialData }: Props) {
                         <ChevronsLeft size={14} />
                       </button>
                       <button
-                        onClick={() => setActividadPage((p) => Math.max(1, p - 1))}
+                        onClick={() => handleActividadPageChange(Math.max(1, currentPage - 1))}
                         disabled={currentPage <= 1}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página anterior"
@@ -910,7 +916,7 @@ export default function EmpleadosReport({ initialData }: Props) {
                         Página <strong>{currentPage}</strong> de <strong>{totalPages}</strong>
                       </span>
                       <button
-                        onClick={() => setActividadPage((p) => Math.min(totalPages, p + 1))}
+                        onClick={() => handleActividadPageChange(Math.min(totalPages, currentPage + 1))}
                         disabled={currentPage >= totalPages}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Página siguiente"
@@ -918,7 +924,7 @@ export default function EmpleadosReport({ initialData }: Props) {
                         <ChevronRight size={14} />
                       </button>
                       <button
-                        onClick={() => setActividadPage(totalPages)}
+                        onClick={() => handleActividadPageChange(totalPages)}
                         disabled={currentPage >= totalPages}
                         className="p-1.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--panel)] disabled:opacity-40 disabled:cursor-not-allowed transition"
                         title="Última página"
