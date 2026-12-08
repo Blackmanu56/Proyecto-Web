@@ -227,9 +227,6 @@ export default function ProductosAnalisisView({ productos }: Props) {
 
       {/* 2. Sección Gráfica en grilla 2x2 equilibrada */}
       <div>
-        <div className="mb-2">
-          <h3 className={sectionHeaderClass}>Análisis Gráfico</h3>
-        </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* A. Top categorías por stock */}
           <ChartWrapper
