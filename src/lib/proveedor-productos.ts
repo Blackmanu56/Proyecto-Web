@@ -4,6 +4,11 @@ import { PROVEEDOR_DETALLE_SEARCH_FIELDS } from "@/lib/proveedor-detalle-table";
 export type ProveedorProductoSortKey = "marca" | "cantidad";
 export type ProveedorProductoSortDir = "asc" | "desc";
 
+/** React key for a product row; the database id is the row identity. */
+export function getProveedorProductoRowKey(producto: ProveedorProductoRow): string {
+  return String(producto.id);
+}
+
 export function filterProveedorProductos(
   productos: ProveedorProductoRow[],
   search: string,
@@ -31,6 +36,10 @@ export function sortProveedorProductos(
         ? a.marca.localeCompare(b.marca)
         : a.cantidad - b.cantidad;
 
-    return sortDir === "desc" ? -cmp : cmp;
+    if (cmp !== 0) return sortDir === "desc" ? -cmp : cmp;
+
+    // Keep ties deterministic across repeated clicks and independent of the
+    // input order. The id is the product's identity, not a display field.
+    return a.id - b.id;
   });
 }

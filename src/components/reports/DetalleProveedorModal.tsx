@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import type { ProveedorTablaRow, ProveedorProductoRow } from "@/actions/informes";
 import {
   filterProveedorProductos,
+  getProveedorProductoRowKey,
   sortProveedorProductos,
   type ProveedorProductoSortKey,
 } from "@/lib/proveedor-productos";
@@ -241,7 +242,7 @@ export default function DetalleProveedorModal({
                       {productosOrdenados.map((p: ProveedorProductoRow) => {
                         const es = estadoStock(p.cantidad, p.stockMinimo);
                         return (
-                          <tr key={p.nombre + p.codigo} className="hover:bg-[var(--border)]/30 transition-colors">
+                          <tr key={getProveedorProductoRowKey(p)} className="hover:bg-[var(--border)]/30 transition-colors">
                             <td className="px-3 py-2 font-medium text-[var(--text)]">{p.nombre}</td>
                             <td className="px-3 py-2 text-[var(--text-secondary)]">{p.categoria}</td>
                             <td className="px-3 py-2 text-[var(--text-secondary)]">{p.marca}</td>
