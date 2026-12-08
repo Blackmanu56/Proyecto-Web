@@ -31,6 +31,7 @@ import {
 } from "@/lib/product-purchase-payments";
 import { calcularEfectivoFisico } from "@/lib/caja-balance";
 import { cn,formatCurrency } from "@/lib/utils";
+import { getProductoSuccessMessage } from "@/lib/producto-success-message";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import {
   AlertTriangle,
@@ -761,9 +762,10 @@ export default function ProductosTable({
 
         if (res.success) {
           setSuccessMsg(
-            editingProduct
-              ? "Producto actualizado exitosamente."
-              : "Producto creado exitosamente."
+            getProductoSuccessMessage(
+              { esSolicitud: "esSolicitud" in res && res.esSolicitud === true },
+              Boolean(editingProduct)
+            )
           );
           setTimeout(() => {
             setIsModalOpen(false);
