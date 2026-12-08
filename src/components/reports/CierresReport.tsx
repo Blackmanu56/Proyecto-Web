@@ -10,6 +10,7 @@ import type { ReporteCierre, CierreMensual } from "@/actions/informes";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { getCierresDateRange, toApiDate } from "@/lib/reportPeriods";
 import type { PeriodoPreset } from "@/lib/reportPeriods";
+import { getCierreDetailPrintTransition } from "@/lib/cierre-print-state";
 import {
   Search, Calendar, RefreshCw, Eye, ChevronUp, Loader2,
   CheckCircle, Printer,
@@ -325,7 +326,9 @@ export default function CierresReport({ initialData }: Props) {
   };
 
   const handlePrintDetalle = useCallback((cajaId: number) => {
-    setPrintingCajaId(cajaId);
+    const nextState = getCierreDetailPrintTransition(cajaId);
+    setDetalleCierreId(nextState.detalleCierreId);
+    setPrintingCajaId(nextState.printingCajaId);
   }, []);
 
   // Clean up after print dialog closes

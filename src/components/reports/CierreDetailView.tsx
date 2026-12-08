@@ -4,9 +4,10 @@ import React from "react";
 import type { DetalleCierreCompleto } from "@/actions/informes";
 import { formatCurrency } from "@/lib/utils";
 import { formatMovimientoDescripcion } from "@/lib/movimiento-format";
+import { formatArqueoDiferencia, getArqueoEstado } from "@/lib/caja-arqueo-display";
 import {
   Calendar, Clock, User, Info, CheckCircle, XCircle, Coins,
-  ArrowUpRight, ArrowDownLeft, Wallet, Receipt,
+  ArrowUpRight, ArrowDownLeft, Wallet, BadgePercent, Receipt,
 } from "lucide-react";
 
 interface CierreDetailViewProps {
@@ -55,10 +56,10 @@ export default function CierreDetailView({ detalleData }: CierreDetailViewProps)
       </div>
 
       {/* Financial Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="bg-card print:bg-gray-100 rounded-xl p-3.5 border border-border print:border-gray-300 text-center">
           <Coins size={16} className="mx-auto mb-1 text-text-muted print:text-gray-500" />
-          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Inicial</p>
+          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Monto inicial</p>
           <p className="text-base font-bold text-white print:text-gray-900 font-mono">{formatCurrency(detalleData.montoInicial)}</p>
         </div>
         <div className="bg-card print:bg-gray-100 rounded-xl p-3.5 border border-border print:border-gray-300 text-center">
@@ -73,8 +74,25 @@ export default function CierreDetailView({ detalleData }: CierreDetailViewProps)
         </div>
         <div className="bg-card print:bg-gray-100 rounded-xl p-3.5 border border-border print:border-gray-300 text-center">
           <Wallet size={16} className="mx-auto mb-1 text-sky-400 print:text-sky-600" />
-          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Total</p>
+          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Total esperado</p>
           <p className="text-base font-bold text-sky-400 print:text-sky-600 font-mono">{formatCurrency(detalleData.totalEsperado)}</p>
+        </div>
+        <div className="bg-card print:bg-gray-100 rounded-xl p-3.5 border border-border print:border-gray-300 text-center">
+          <Coins size={16} className="mx-auto mb-1 text-violet-400 print:text-violet-600" />
+          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Total contado real</p>
+          <p className="text-base font-bold text-violet-400 print:text-violet-600 font-mono">
+            {detalleData.totalContado === null ? "Sin arqueo" : formatCurrency(detalleData.totalContado)}
+          </p>
+        </div>
+        <div className="bg-gradient-to-b from-panel/40 to-panel/20 print:bg-gray-100 rounded-xl p-3.5 border border-border print:border-gray-300 text-center">
+          <BadgePercent size={16} className={"mx-auto mb-1 " + (detalleData.diferencia === null ? "text-text-muted print:text-gray-500" : detalleData.diferencia === 0 ? "text-emerald-400 print:text-emerald-600" : "text-amber-400 print:text-amber-600")} />
+          <p className="text-[10px] text-text-secondary print:text-gray-600 font-semibold">Diferencia</p>
+          <p className={"text-base font-bold font-mono " + (detalleData.diferencia === null ? "text-text-secondary print:text-gray-500" : detalleData.diferencia >= 0 ? "text-emerald-400 print:text-emerald-600" : "text-rose-400 print:text-red-600")}>
+            {getArqueoEstado(detalleData.diferencia)}
+          </p>
+          <p className="text-xs text-text-secondary print:text-gray-600 font-mono">
+            {formatArqueoDiferencia(detalleData.diferencia)}
+          </p>
         </div>
       </div>
 
