@@ -54,8 +54,6 @@ import {
   Activity,
   AlertCircle,
   AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
   Banknote,
   Calendar,
   CheckCircle2,
@@ -65,7 +63,6 @@ import {
   FolderOpen,
   Info,
   Landmark,
-  ListFilter,
   Lock,
   MinusCircle,
   PackagePlus,
@@ -73,7 +70,6 @@ import {
   Printer,
   Receipt,
   RotateCcw,
-  Scale,
   Search,
   ShoppingCart,
   Tags,
@@ -336,11 +332,9 @@ export default function CajaTerminal({
   cajaActiva,
   historialCajas,
   userRole,
-  user,
   saldosFinancieros,
   resumenBancoPeriodo,
   movimientosBanco = [],
-  cajaPendiente = null,
   solicitudesPendientes = [],
   solicitudesUsuario = [],
 }: CajaTerminalProps) {
@@ -636,17 +630,6 @@ export default function CajaTerminal({
     [movimientosCombinados]
   );
 
-  const movimientosFiltrados = useMemo(
-    () =>
-      filtrarMovimientos(movimientosConSaldo, {
-        metodoPago: filtroMetodoPago,
-        concepto: filtroConcepto,
-        usuario: filtroUsuario,
-        busqueda: filtroBusqueda,
-      }),
-    [movimientosConSaldo, filtroMetodoPago, filtroConcepto, filtroUsuario, filtroBusqueda]
-  );
-
   const movimientosLibroDiario = useMemo(
     () => crearModeloImpresionLibroDiario(
       movimientosConSaldo,
@@ -686,7 +669,6 @@ export default function CajaTerminal({
   );
 
   const totalesTurno = useMemo(() => calcularTotales(movimientosConSaldo), [movimientosConSaldo]);
-  const totalesFiltrado = useMemo(() => calcularTotales(movimientosFiltrados), [movimientosFiltrados]);
 
   const totalIngresosTurno = totalesTurno.totalIngresos;
   const totalEgresosTurno = totalesTurno.totalEgresos;
@@ -700,7 +682,6 @@ export default function CajaTerminal({
   const saldoCajaActual = saldosFinancieros?.efectivoFisico ?? saldoFinalTurno;
   const saldoCajaResultante = gastoMontoNumero !== null ? saldoCajaActual - gastoMontoNumero : saldoCajaActual;
 
-  const saldoFinalFiltrado = totalesFiltrado.saldoFinal;
 
   // ─── Resumen por operación (ventas, reposiciones, gastos, ajustes) ─────────
   const ventasTurno = useMemo(

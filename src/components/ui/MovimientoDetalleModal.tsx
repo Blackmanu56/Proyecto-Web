@@ -3,7 +3,6 @@
 import React from "react";
 import { formatCurrency, formatDateShort, formatTime24 } from "@/lib/utils";
 import { formatMovimientoDescripcion, formatTipoComprobante } from "@/lib/movimiento-format";
-import { getProductPurchasePaymentSummary } from "@/lib/product-purchase-payments";
 import type { MovimientoCompra, MovimientoVenta } from "@/lib/caja-filters";
 import { X, Calendar, Clock, User, Tag, FileText, ArrowUpRight, ArrowDownLeft, Hash, PackagePlus, ShoppingCart, CreditCard, UserRound } from "lucide-react";
 

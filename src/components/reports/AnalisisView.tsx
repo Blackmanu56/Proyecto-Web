@@ -38,7 +38,9 @@ interface AnalisisViewProps {
 
 const truncate = (s: string, max: number): string => (s.length > max ? s.slice(0, max - 1) + "…" : s);
 
-const renderYAxisCategoryTick = ({ x, y, payload }: any) => (
+type CategoryTickProps = { x?: number; y?: number; payload?: { value?: string } };
+
+const renderYAxisCategoryTick = ({ x = 0, y = 0, payload }: CategoryTickProps) => (
   <g transform={`translate(${x},${y})`}>
     <text
       x={-6}
@@ -49,7 +51,7 @@ const renderYAxisCategoryTick = ({ x, y, payload }: any) => (
       fontSize={10}
       className="select-none"
     >
-      {payload.value}
+      {payload?.value}
     </text>
   </g>
 );
@@ -61,6 +63,78 @@ const GRANULARITY_LABELS: Record<ChartGranularity, string> = {
   anio: "Anual",
 };
 
+type EvolutionPoint = { fechaInicio?: string; fechaFin?: string; ventas?: number };
+type DayPoint = { name?: string; ventas?: number; total?: number };
+type TooltipEntry = { dataKey?: string | number; name?: string | number; value?: unknown; payload?: unknown };
+type TooltipRenderProps = { active?: boolean; payload?: readonly TooltipEntry[] };
+
+function EvolutionTooltip({ active, payload, granularity }: TooltipRenderProps & { granularity: ChartGranularity }) {
+  if (!active || !payload?.length) return null;
+  const data = payload[0]?.payload as EvolutionPoint | undefined;
+  const ventas = payload.find((p) => p.dataKey === "ventas")?.value;
+  const ventasValue = typeof ventas === "number" ? ventas : 0;
+
+  let fechaCompleta = "";
+  if (data?.fechaInicio) {
+    const inicio = new Date(data.fechaInicio);
+    const fin = data.fechaFin ? new Date(data.fechaFin) : null;
+    if (granularity === "anio") {
+      fechaCompleta = inicio.toLocaleDateString("es-AR", { year: "numeric" });
+    } else if (granularity === "mes") {
+      fechaCompleta = inicio.toLocaleDateString("es-AR", { month: "long", year: "numeric" });
+    } else if (granularity === "semana" && fin && inicio.getTime() !== fin.getTime()) {
+      const optsShort: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" };
+      const optsFull: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
+      fechaCompleta = `${inicio.toLocaleDateString("es-AR", optsShort)} al ${fin.toLocaleDateString("es-AR", optsFull)}`;
+    } else {
+      fechaCompleta = inicio.toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric" });
+    }
+  }
+
+  return (
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 200 }}>
+      <div className="font-bold text-[var(--text)] mb-2 pb-1 border-b border-[var(--border)]">{fechaCompleta}</div>
+      <div className="flex items-center justify-between">
+        <span className="text-[var(--text-muted)] flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-[var(--brand)]" /> Ventas
+        </span>
+        <span className="font-semibold text-[var(--text)]">{formatCurrency(ventasValue)}</span>
+      </div>
+    </div>
+  );
+}
+
+function MetodoPagoTooltip({ active, payload, total }: TooltipRenderProps & { total: number }) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0];
+  const value = typeof d.value === "number" ? d.value : 0;
+  const pct = total > 0 ? ((value / total) * 100).toFixed(1) : "0";
+  return (
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 160 }}>
+      <div className="font-bold text-[var(--text)] mb-1">{labelMetodoPago(String(d.name ?? ""))}</div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="font-semibold text-[var(--text)]">{formatCurrency(value)}</span>
+        <span className="text-[var(--text-muted)]">{pct}%</span>
+      </div>
+    </div>
+  );
+}
+
+function DiaSemanaTooltip({ active, payload }: TooltipRenderProps) {
+  if (!active || !payload?.length) return null;
+  const d = payload[0];
+  const point = d.payload as DayPoint | undefined;
+  return (
+    <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 160 }}>
+      <div className="font-bold text-[var(--text)] mb-1">{d.name}</div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4"><span className="text-[var(--text-muted)]">Ventas</span><span className="font-semibold text-[var(--text)]">{point?.ventas ?? 0}</span></div>
+        <div className="flex items-center justify-between gap-4"><span className="text-[var(--text-muted)]">Total</span><span className="font-semibold text-[var(--text)]">{formatCurrency(point?.total ?? 0)}</span></div>
+      </div>
+    </div>
+  );
+}
+
 export default function AnalisisView({
   cache,
   loading,
@@ -69,82 +143,9 @@ export default function AnalisisView({
   chartGranularity,
   onGranularityChange,
   printSection,
-  setPrintSection,
 }: AnalisisViewProps) {
   // Estado de UI local únicamente
   const [topProductsMetric, setTopProductsMetric] = useState<"unidades" | "facturacion">("unidades");
-
-  /* ── Tooltips ── */
-  const EvolutionTooltip = ({ active, payload, granularity }: any) => {
-    if (!active || !payload?.length) return null;
-    const data = payload[0]?.payload;
-    const ventas = payload.find((p: any) => p.dataKey === "ventas")?.value || 0;
-
-    let fechaCompleta = "";
-    if (data?.fechaInicio) {
-      const inicio = new Date(data.fechaInicio);
-      const fin = data.fechaFin ? new Date(data.fechaFin) : null;
-      if (granularity === "anio") {
-        fechaCompleta = inicio.toLocaleDateString("es-AR", { year: "numeric" });
-      } else if (granularity === "mes") {
-        fechaCompleta = inicio.toLocaleDateString("es-AR", { month: "long", year: "numeric" });
-      } else if (granularity === "semana" && fin && inicio.getTime() !== fin.getTime()) {
-        const optsShort: Intl.DateTimeFormatOptions = { day: "numeric", month: "long" };
-        const optsFull: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
-        fechaCompleta = `${inicio.toLocaleDateString("es-AR", optsShort)} al ${fin.toLocaleDateString("es-AR", optsFull)}`;
-      } else {
-        fechaCompleta = inicio.toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric" });
-      }
-    }
-
-    return (
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 200 }}>
-        <div className="font-bold text-[var(--text)] mb-2 pb-1 border-b border-[var(--border)]">{fechaCompleta}</div>
-        <div className="flex items-center justify-between">
-          <span className="text-[var(--text-muted)] flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[var(--brand)]" /> Ventas
-          </span>
-          <span className="font-semibold text-[var(--text)]">{formatCurrency(ventas)}</span>
-        </div>
-      </div>
-    );
-  };
-
-  const MetodoPagoTooltip = ({ active, payload }: any) => {
-    if (!active || !payload?.length) return null;
-    const d = payload[0];
-    const totalGlobal = metodoPagoData.reduce((s, x) => s + x.value, 0);
-    const pct = totalGlobal > 0 ? ((d.value / totalGlobal) * 100).toFixed(1) : "0";
-    return (
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 160 }}>
-        <div className="font-bold text-[var(--text)] mb-1">{labelMetodoPago(d.name)}</div>
-        <div className="flex items-center justify-between gap-4">
-          <span className="font-semibold text-[var(--text)]">{formatCurrency(d.value)}</span>
-          <span className="text-[var(--text-muted)]">{pct}%</span>
-        </div>
-      </div>
-    );
-  };
-
-  const DiaSemanaTooltip = ({ active, payload }: any) => {
-    if (!active || !payload?.length) return null;
-    const d = payload[0];
-    return (
-      <div className="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 shadow-lg text-xs" style={{ minWidth: 160 }}>
-        <div className="font-bold text-[var(--text)] mb-1">{d.name}</div>
-        <div className="space-y-1">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">Ventas</span>
-            <span className="font-semibold text-[var(--text)]">{d.payload.ventas}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">Total</span>
-            <span className="font-semibold text-[var(--text)]">{formatCurrency(d.payload.total)}</span>
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   /* ── Derivados de datos ── */
   const resumen = cache?.resumen;
@@ -167,10 +168,7 @@ export default function AnalisisView({
     [categoriaData]
   );
 
-  const metodoPagoData = useMemo(
-    () => (cache ? cache.metodoPago.map((m) => ({ name: m.metodo, value: m.total, cantidad: m.cantidadVentas })) : []),
-    [cache]
-  );
+  const metodoPagoData = cache ? cache.metodoPago.map((m) => ({ name: m.metodo, value: m.total, cantidad: m.cantidadVentas })) : [];
 
   const topProductos = useMemo(
     () =>
@@ -320,7 +318,7 @@ export default function AnalisisView({
             <XAxis dataKey="periodo" stroke="var(--text-secondary)" tick={{ fontSize: 10 }} interval="preserveStartEnd" />
             <YAxis stroke="var(--text-secondary)" tick={{ fontSize: 11 }} />
             <Tooltip
-              content={<EvolutionTooltip granularity={chartGranularity} />}
+              content={(props) => <EvolutionTooltip {...props} granularity={chartGranularity} />}
               cursor={{ stroke: "var(--text-muted)", strokeDasharray: "4 4" }}
             />
             <Area
@@ -414,7 +412,7 @@ export default function AnalisisView({
               <div className="w-1/2 h-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <RePie>
-                    <Tooltip content={<MetodoPagoTooltip />} />
+                    <Tooltip content={(props) => <MetodoPagoTooltip {...props} total={metodoPagoData.reduce((s, x) => s + x.value, 0)} />} />
                     <Pie
                       data={metodoPagoData}
                       dataKey="value"

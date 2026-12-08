@@ -77,7 +77,11 @@ export async function getProveedores(
 // Create a new supplier
 export async function crearProveedor(
   formData: FormData
-): Promise<{ success?: boolean; error?: string }> {
+): Promise<{
+  success?: boolean;
+  error?: string;
+  proveedor?: { id: number; nombre: string; cuit: string; activo: boolean };
+}> {
   try {
     // Verificar permisos
     await requirePermission("proveedores.crear");
@@ -109,7 +113,7 @@ export async function crearProveedor(
       }
     }
 
-    await prisma.proveedor.create({
+    const proveedor = await prisma.proveedor.create({
       data: {
         nombre,
         contactoResponsable,
@@ -121,7 +125,16 @@ export async function crearProveedor(
     });
 
     revalidatePath("/proveedores");
-    return { success: true };
+    revalidatePath("/productos");
+    return {
+      success: true,
+      proveedor: {
+        id: proveedor.id,
+        nombre: proveedor.nombre,
+        cuit: proveedor.cuit,
+        activo: proveedor.activo,
+      },
+    };
   } catch (error: unknown) {
     console.error("Error al crear proveedor:", error);
     return { error: "Error interno al crear el proveedor." };

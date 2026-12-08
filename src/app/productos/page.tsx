@@ -1,7 +1,7 @@
 import React from "react";
 import { getSession } from "@/lib/auth.server";
 import { getProductos } from "@/actions/productos";
-import { getCategorias, getProveedores } from "@/actions/auxiliares";
+import { getCategorias, getProveedoresActivos } from "@/actions/auxiliares";
 import ProductosTable from "@/components/tables/ProductosTable";
 import { Package } from "lucide-react";
 
@@ -39,7 +39,7 @@ export default async function ProductosPage({ searchParams }: PageProps) {
   const [productos, categorias, proveedores] = await Promise.all([
     getProductos(query, catFilter, undefined),
     getCategorias(),
-    getProveedores(),
+    getProveedoresActivos(),
   ]);
 
   return (

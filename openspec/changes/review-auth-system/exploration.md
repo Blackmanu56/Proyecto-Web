@@ -76,9 +76,9 @@ Server Actions (all pages)
 
 1. **Hardcoded JWT secret fallback** (`src/lib/jwt.ts:3`, `src/middleware.ts:5`)
    ```ts
-   const JWT_SECRET = process.env.JWT_SECRET || "mi_secreto_super_seguro_para_tesis_2026";
+    const JWT_SECRET = process.env.JWT_SECRET || "<hardcoded fallback omitted>";
    ```
-   If `JWT_SECRET` env var is missing, the app silently falls back to a hardcoded string committed to the repo. Any attacker can forge tokens. This is present in BOTH `jwt.ts` and `middleware.ts` — duplicate secret management is also a maintenance risk.
+    If `JWT_SECRET` env var is missing, the app silently falls back to a hardcoded string committed to the repo. Any attacker can forge tokens. The historical literal is intentionally redacted here so this audit does not preserve a copyable secret. This is present in BOTH `jwt.ts` and `middleware.ts` — duplicate secret management is also a maintenance risk.
 
 2. **Inactive users can stay logged in indefinitely** (`src/middleware.ts`, `src/lib/jwt.ts`)
    When a user is deactivated (`activo: false`) or their role permissions change, the existing JWT remains valid for up to 24 hours. There is **no server-side session revocation**, no token blacklist, and no DB check on each request. The middleware only checks token signature — not user status.

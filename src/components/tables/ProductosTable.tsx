@@ -10,6 +10,7 @@ restarStock,
 updateProducto,
 } from "@/actions/productos";
 import { crearSolicitudStock } from "@/actions/solicitudes-stock";
+import { crearProveedor } from "@/actions/proveedores";
 import AdminEntityModal from "@/components/ui/AdminEntityModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -90,7 +91,7 @@ interface Product {
 interface ProductosTableProps {
   initialProducts: Product[];
   categorias: { id: number; nombre: string }[];
-  proveedores: { id: number; cuit: string; nombre: string }[];
+  proveedores: { id: number; cuit: string; nombre: string; activo?: boolean }[];
   userRole: string;
 }
 
@@ -514,6 +515,13 @@ export default function ProductosTable({
   const [categoriaValue, setCategoriaValue] = useState("");
   const [categorias, setCategorias] = useState(initialCategorias);
   const [activeMarcas, setActiveMarcas] = useState<{id: number; nombre: string}[]>([]);
+  const [providerOptions, setProviderOptions] = useState(
+    () => proveedores.filter((provider) => provider.activo !== false)
+  );
+  const [selectedProviderId, setSelectedProviderId] = useState("");
+  const [providerModalOpen, setProviderModalOpen] = useState(false);
+  const [providerError, setProviderError] = useState("");
+  const [isCreatingProvider, setIsCreatingProvider] = useState(false);
 
   /* ── Modals: baja / reactivar / historial / admin categorías ── */
   const [bajaModal, setBajaModal] = useState<{ open: boolean; product: Product | null }>({ open: false, product: null });
@@ -590,12 +598,17 @@ export default function ProductosTable({
 
   /* ── Handlers ── */
   const handleEdit = useCallback((product: Product) => {
+    setProviderOptions((current) => {
+      if (current.some((provider) => provider.id === product.proveedor.id)) return current;
+      return [...current, { id: product.proveedor.id, nombre: product.proveedor.nombre, cuit: "", activo: false }];
+    });
     setEditingProduct(product);
     setErrorMsg("");
     setSuccessMsg("");
     setImagePreview(getCatalogImageUrl(product.imagen) || null);
     setMarcaValue(product.marca || "");
     setCategoriaValue(product.categoria.nombre);
+    setSelectedProviderId(String(product.proveedor.id));
     setPayments([]);
     setProductPurchaseCost(0);
     setIsModalOpen(true);
@@ -608,10 +621,36 @@ export default function ProductosTable({
     setImagePreview(null);
     setMarcaValue("");
     setCategoriaValue("");
+    setSelectedProviderId("");
     setPayments([]);
     setProductPurchaseCost(0);
     setIsModalOpen(true);
   }, []);
+
+  const handleCreateProvider = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setProviderError("");
+    setIsCreatingProvider(true);
+
+    try {
+      const result = await crearProveedor(new FormData(event.currentTarget));
+      if (result.error || !result.proveedor) {
+        setProviderError(result.error || "No se pudo crear el proveedor.");
+        return;
+      }
+
+      setProviderOptions((current) => {
+        if (current.some((provider) => provider.id === result.proveedor!.id)) return current;
+        return [...current, result.proveedor!].sort((a, b) => a.nombre.localeCompare(b.nombre));
+      });
+      setSelectedProviderId(String(result.proveedor.id));
+      setProviderModalOpen(false);
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "No se pudo crear el proveedor.");
+    } finally {
+      setIsCreatingProvider(false);
+    }
+  };
 
   const handleSort = useCallback((field: SortField) => {
     const currentDir = sortDirRef.current;
@@ -829,6 +868,7 @@ export default function ProductosTable({
   const inactivos = initialProducts.filter(p => !p.activo).length;
   const sinStock = initialProducts.filter(p => p.cantidad === 0).length;
   const canManageProducts = ["ADMINISTRADOR", "ENCARGADO_STOCK"].includes(userRole);
+  const isStockProposal = userRole === "ENCARGADO_STOCK" && editingProduct !== null;
 
   /* ── Render helper: sort indicator ── */
   const TEXT_FIELDS = new Set<SortField>(["nombre", "marca", "categoria", "proveedor"]);
@@ -1536,7 +1576,7 @@ export default function ProductosTable({
               <div className="p-1.5 rounded-[var(--radius-md)] bg-[var(--brand-light)] text-[var(--brand)]">
                 <Package size={16} />
               </div>
-              {editingProduct ? "Editar Producto" : "Agregar Nuevo Producto"}
+              {editingProduct ? (isStockProposal ? "Proponer edición de producto" : "Editar Producto") : "Agregar Nuevo Producto"}
             </DialogTitle>
             <DialogDescription>
               Complete la información técnica y comercial del producto.
@@ -1598,19 +1638,29 @@ export default function ProductosTable({
                 />
               </FormField>
               <FormField label="Proveedor" required className="mb-0">
-                <div className="relative">
+                <div className="flex items-start gap-2">
+                  <div className="relative min-w-0 flex-1">
                   <Truck className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" size={14} />
-                  <select
-                    name="proveedorId"
-                    defaultValue={editingProduct?.proveedor.id || ""}
+                    <select
+                      name="proveedorId"
+                    value={selectedProviderId}
+                    onChange={(event) => setSelectedProviderId(event.target.value)}
                     required
                     className="w-full pl-9 pr-4 py-2 bg-[var(--bg)] border border-[var(--border)] rounded-[var(--radius-md)] text-[var(--text)] text-sm focus:outline-none focus:border-[var(--brand)] appearance-none"
                   >
                     <option value="">Seleccione...</option>
-                    {proveedores.map(p => (
+                    {providerOptions.filter((provider) => editingProduct || provider.activo !== false).map(p => (
                       <option key={p.id} value={p.id}>{p.nombre}</option>
                     ))}
                   </select>
+                  </div>
+                  {!editingProduct && <button
+                    type="button"
+                    onClick={() => { setProviderError(""); setProviderModalOpen(true); }}
+                    className="mt-2 shrink-0 text-xs font-semibold text-[var(--brand)] hover:underline"
+                  >
+                    Crear proveedor
+                  </button>}
                 </div>
               </FormField>
             </div>
@@ -1630,7 +1680,7 @@ export default function ProductosTable({
                     <Package size={32} className="text-[var(--text-secondary)]" />
                   </div>
                 )}
-                <div className="flex items-center gap-1.5">
+              {!isStockProposal && <div className="flex items-center gap-1.5">
                   <label className="inline-flex items-center px-2.5 py-1 bg-[var(--brand-light)] text-[var(--brand)] border border-[var(--brand)]/20 rounded-[var(--radius-md)] text-[11px] font-semibold hover:bg-[var(--brand)]/20 cursor-pointer transition">
                     <span>Seleccionar</span>
                     <input
@@ -1666,7 +1716,7 @@ export default function ProductosTable({
                       Eliminar
                     </button>
                   )}
-                </div>
+                </div>}
                 <input type="hidden" name="imagen" value={editingProduct?.imagen || ""} />
                 <p className="text-[10px] text-[var(--text-secondary)]">JPG, PNG o WebP. Max 2MB.</p>
               </div>
@@ -1775,9 +1825,61 @@ export default function ProductosTable({
               Cancelar
             </Button>
             <Button type="submit" form={PRODUCT_FORM_ID} loading={isPending} disabled={isPending || distribucionIncompleta}>
-              {editingProduct ? "Guardar cambios" : "Agregar Producto"}
+               {editingProduct ? (isStockProposal ? "Enviar propuesta" : "Guardar cambios") : "Agregar Producto"}
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={providerModalOpen} onOpenChange={setProviderModalOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Truck size={18} className="text-[var(--brand)]" />
+              Crear proveedor
+            </DialogTitle>
+            <DialogDescription>
+              El proveedor se creará activo y quedará seleccionado en este producto.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateProvider} className="space-y-4">
+            {providerError && (
+              <div className="flex items-center gap-2 rounded-[var(--radius-md)] border border-[var(--danger)]/20 bg-[var(--danger-light)] p-3 text-xs text-[var(--danger)]">
+                <AlertTriangle size={14} className="shrink-0" />
+                {providerError}
+              </div>
+            )}
+            <FormField label="Razón Social / Empresa" required>
+              <Input name="nombre" required placeholder="Ej: Repuestos Posadas S.A." />
+            </FormField>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="CUIT" required>
+                <Input name="cuit" required placeholder="Ej: 30123456789" />
+              </FormField>
+              <FormField label="Contacto Responsable">
+                <Input name="contactoResponsable" placeholder="Ej: Ing. Jorge Gómez" />
+              </FormField>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="Correo Electrónico">
+                <Input name="email" type="email" placeholder="ventas@proveedor.com" />
+              </FormField>
+              <FormField label="Teléfono">
+                <Input name="telefono" placeholder="Ej: 3764555888" />
+              </FormField>
+            </div>
+            <FormField label="Dirección Comercial">
+              <Input name="direccion" placeholder="Ej: Av. Uruguay 1234, Posadas, Misiones" />
+            </FormField>
+            <div className="flex justify-end gap-3 border-t border-[var(--border)] pt-4">
+              <Button type="button" variant="secondary" onClick={() => setProviderModalOpen(false)} disabled={isCreatingProvider}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={isCreatingProvider} disabled={isCreatingProvider}>
+                Registrar proveedor
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 
@@ -1786,7 +1888,8 @@ export default function ProductosTable({
         <DarBajaModal
           open={bajaModal.open}
           onOpenChange={(open) => setBajaModal({ open, product: open ? bajaModal.product : null })}
-          producto={{ id: bajaModal.product.id, nombre: bajaModal.product.nombre }}
+           producto={{ id: bajaModal.product.id, nombre: bajaModal.product.nombre }}
+           userRole={userRole}
           onSuccess={() => router.refresh()}
         />
       )}
@@ -1795,7 +1898,8 @@ export default function ProductosTable({
         <ReactivarModal
           open={reactivarModal.open}
           onOpenChange={(open) => setReactivarModal({ open, product: open ? reactivarModal.product : null })}
-          producto={{ id: reactivarModal.product.id, nombre: reactivarModal.product.nombre }}
+           producto={{ id: reactivarModal.product.id, nombre: reactivarModal.product.nombre }}
+           userRole={userRole}
           onSuccess={() => router.refresh()}
         />
       )}

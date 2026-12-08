@@ -45,12 +45,13 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { createVenta } from "../../actions/ventas";
 
+const TEST_NOW = new Date("2026-12-08T15:00:00.000Z");
 const OPEN_CAJA = {
   id: 7,
   estado: "ABIERTA",
   montoInicial: 100_000,
   totalVentas: 0,
-  fechaApertura: new Date(),
+  fechaApertura: new Date("2026-12-08T12:00:00.000Z"),
 };
 const SESSION = { userId: 3, permissions: ["ventas.crear"] };
 
@@ -69,6 +70,7 @@ async function sell(metodoPago: MetodoPago) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: TEST_NOW });
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   mocks.getSession.mockResolvedValue(SESSION);
@@ -93,7 +95,10 @@ beforeEach(() => {
   mocks.tx.caja.update.mockResolvedValue(OPEN_CAJA);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("Phase 1 sale cash semantics", () => {
   it("posts one physical ingreso for a cash sale with an open Caja", async () => {
@@ -167,11 +172,11 @@ describe("Phase 1 sale cash semantics", () => {
   );
 
   it.each(["EFECTIVO", "TRANSFERENCIA", "TARJETA_DEBITO", "TARJETA_CREDITO"] as const)(
-    "blocks %s sale when Caja has been open for more than 24 hours",
+    "blocks %s sale when Caja belongs to a previous Argentine calendar day",
     async (metodoPago) => {
       const expiredCaja = {
         ...OPEN_CAJA,
-        fechaApertura: new Date(Date.now() - 25 * 60 * 60 * 1000),
+        fechaApertura: new Date("2020-01-01T12:00:00.000Z"),
       };
       mocks.tx.caja.findFirst.mockResolvedValue(expiredCaja);
 
@@ -179,7 +184,7 @@ describe("Phase 1 sale cash semantics", () => {
 
       expect(result).toEqual({
         error:
-          "La caja actual lleva abierta más de 24 horas. Debe realizar el cierre de caja antes de registrar nuevas ventas.",
+          "La caja pertenece a un día anterior. Debe realizar el cierre de caja antes de registrar nuevas ventas.",
       });
       expect(mocks.tx.venta.create).not.toHaveBeenCalled();
       expect(mocks.tx.producto.update).not.toHaveBeenCalled();

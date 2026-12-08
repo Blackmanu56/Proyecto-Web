@@ -54,7 +54,7 @@ export default function ProductosSinMovimientoView() {
 
   // Cargar datos al cambiar los días
   useEffect(() => {
-    setLoading(true);
+    queueMicrotask(() => setLoading(true));
     startTransition(async () => {
       const data = await getProductosSinMovimientoStats(dias);
       setStats(data);

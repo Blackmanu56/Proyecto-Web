@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { MotivoEstadoProducto } from "@prisma/client";
 import { darBajaProducto } from "@/actions/productos";
+import { crearSolicitudEstadoProducto } from "@/actions/solicitudes-estado-producto";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +19,7 @@ interface DarBajaModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   producto: { id: number; nombre: string };
+  userRole?: string;
   onSuccess?: () => void;
 }
 
@@ -40,6 +42,7 @@ function DarBajaModalContent({
   open,
   onOpenChange,
   producto,
+  userRole,
   onSuccess,
 }: DarBajaModalProps) {
   const [motivo, setMotivo] = useState<string>("");
@@ -60,11 +63,9 @@ function DarBajaModalContent({
     setError(null);
 
     try {
-      const result = await darBajaProducto(
-        producto.id,
-        motivo as MotivoEstadoProducto,
-        observacion.trim() || undefined
-      );
+      const result = userRole === "ENCARGADO_STOCK"
+        ? await crearSolicitudEstadoProducto(producto.id, "INACTIVO", motivo, observacion.trim() || undefined)
+        : await darBajaProducto(producto.id, motivo as MotivoEstadoProducto, observacion.trim() || undefined);
 
       if (result?.error) {
         setError(result.error);
@@ -91,7 +92,7 @@ function DarBajaModalContent({
             Dar de baja producto
           </DialogTitle>
           <DialogDescription>
-            Se desactivará{" "}
+             {userRole === "ENCARGADO_STOCK" ? "Se solicitará la desactivación de " : "Se desactivará "}
             <span className="font-medium text-text">{producto.nombre}</span> del
             catálogo activo.
           </DialogDescription>
@@ -100,7 +101,7 @@ function DarBajaModalContent({
         {success ? (
           <div className="py-8 text-center">
             <p className="text-success font-semibold">
-              Producto dado de baja correctamente
+               {userRole === "ENCARGADO_STOCK" ? "Solicitud enviada para aprobación" : "Producto dado de baja correctamente"}
             </p>
           </div>
         ) : (
@@ -169,7 +170,7 @@ function DarBajaModalContent({
               disabled={!canSubmit}
               loading={loading}
             >
-              Dar de baja
+              {userRole === "ENCARGADO_STOCK" ? "Solicitar baja" : "Dar de baja"}
             </Button>
           </DialogFooter>
         )}

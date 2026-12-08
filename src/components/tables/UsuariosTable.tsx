@@ -56,6 +56,7 @@ type RolOption = {
   id: number;
   nombre: string;
   activo?: boolean;
+  permisos: string[];
 };
 
 // ─── Sort ─────────────────────────────────────────────────────────
@@ -77,16 +78,13 @@ interface UsuariosTableProps {
 }
 
 // ─── Role Permissions Map ─────────────────────────────────────────
-function PermisosRol({ rolNombre }: { rolNombre: string }) {
+function PermisosRol({ rolNombre, permisos }: { rolNombre: string; permisos: string[] }) {
   const description =
     rolNombre === "ADMINISTRADOR" ? "Acceso completo a todas las funcionalidades del sistema" :
     rolNombre === "ENCARGADO_VENTAS" ? "Gestión de Ventas, Caja y Clientes" :
     rolNombre === "ENCARGADO_STOCK" ? "Gestión de Inventario y Proveedores" : "";
 
-  const permCount =
-    rolNombre === "ADMINISTRADOR" ? 41 :
-    rolNombre === "ENCARGADO_VENTAS" ? 21 :
-    rolNombre === "ENCARGADO_STOCK" ? 16 : 0;
+  const permCount = permisos.length;
 
   const config: Record<string, { variant: "danger" | "success" | "info" | "default"; icon: React.ReactNode }> = {
     ADMINISTRADOR: { variant: "danger", icon: <ShieldCheck size={12} /> },
@@ -458,7 +456,8 @@ export default function UsuariosTable({
   };
 
   // ─── Get selected role name ───────────────────────────────────
-  const selectedRolNombre = roles.find((r) => r.id === selectedRolId)?.nombre || "";
+  const selectedRole = roles.find((r) => r.id === selectedRolId);
+  const selectedRolNombre = selectedRole?.nombre || "";
 
   return (
     <div className="flex flex-col h-auto desk:h-full min-h-0">
@@ -957,7 +956,7 @@ export default function UsuariosTable({
                 </FormField>
 
                 {/* Role permissions preview */}
-                <PermisosRol rolNombre={selectedRolNombre} />
+                <PermisosRol rolNombre={selectedRolNombre} permisos={selectedRole?.permisos ?? []} />
               </div>
             </div>
 

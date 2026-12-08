@@ -9,8 +9,6 @@ import { es } from "date-fns/locale";
 import {
   Check,
   X,
-  ShieldCheck,
-  User,
   Ban,
   Filter,
   Eye,

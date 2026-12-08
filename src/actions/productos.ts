@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth.server";
-import { saveFile, deleteFile } from "@/lib/upload";
+import { saveFile } from "@/lib/upload";
 import { MotivoEstadoProducto, Prisma } from "@prisma/client";
 import { requirePermission } from "@/lib/auth-permissions";
 import {
@@ -24,6 +24,7 @@ import {
   type CalculoPrecioItem,
 } from "@/lib/ajuste-precios";
 import { crearSolicitudPrecio } from "@/actions/solicitudes-precio";
+import { crearSolicitudEdicionProducto } from "@/actions/solicitudes-edicion-producto";
 
 const productoSchema = z.object({
   nombre: z.string().min(2, "El nombre del producto debe tener al menos 2 caracteres"),
@@ -287,7 +288,7 @@ export async function updateProducto(id: number, formData: FormData) {
 
     // Handle file upload if present
     const file = formData.get("imagenFile") as File | null;
-    if (file && file.size > 0) {
+    if (session.role === "ADMINISTRADOR" && file && file.size > 0) {
       // Delete old image if exists
       // Reemplazo seguro: conservar imagen previa para no afectar compartidos
       const imageUrl = await saveFile(file);
@@ -297,6 +298,23 @@ export async function updateProducto(id: number, formData: FormData) {
     const validation = productoEditSchema.safeParse(rawData);
     if (!validation.success) {
       failBusiness(validation.error.errors[0].message);
+    }
+
+    if (session.role !== "ADMINISTRADOR" && session.role !== "ENCARGADO_STOCK") {
+      failBusiness("No tiene permisos para editar productos.");
+    }
+
+    if (session.role === "ENCARGADO_STOCK") {
+      const request = await crearSolicitudEdicionProducto({
+        productoId: id,
+        nombre: validation.data.nombre,
+        marca: validation.data.marca ?? null,
+        categoriaId: validation.data.categoriaId,
+        proveedorId: validation.data.proveedorId,
+        stockMinimo: validation.data.stockMinimo,
+        motivo: (formData.get("motivo") as string | null) ?? undefined,
+      });
+      return request.error ? { error: request.error } : { success: true, esSolicitud: true, solicitudId: request.solicitudId };
     }
 
     const producto = await prisma.$transaction(async (tx) => {
@@ -372,6 +390,9 @@ export async function darBajaProducto(
   observacion?: string
 ) {
   const session = await requirePermission("productos.estado", await getSession());
+  if (session.role !== "ADMINISTRADOR") {
+    return { error: "El personal no administrador debe solicitar el cambio de estado para aprobación." };
+  }
 
   // Validar motivo
   const motivosValidos = Object.values(MotivoEstadoProducto);
@@ -431,6 +452,9 @@ export async function darBajaProducto(
  */
 export async function reactivarProducto(id: number, observacion?: string) {
   const session = await requirePermission("productos.estado", await getSession());
+  if (session.role !== "ADMINISTRADOR") {
+    return { error: "El personal no administrador debe solicitar el cambio de estado para aprobación." };
+  }
 
   try {
     const result = await prisma.$transaction(async (tx) => {

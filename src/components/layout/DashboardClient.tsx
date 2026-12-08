@@ -402,7 +402,7 @@ export default function DashboardClient({ data, userName, role, formattedDate, c
   useEffect(() => {
     const saved = loadFilters();
     if (saved.period !== "ultimos7" || saved.chartType !== "categorias") {
-      setFilters(saved);
+      queueMicrotask(() => setFilters(saved));
     }
     mountedRef.current = true;
   }, []);

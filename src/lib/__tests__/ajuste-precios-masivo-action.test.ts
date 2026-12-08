@@ -56,6 +56,7 @@ describe("Ajuste Masivo de Precios - Estrategia Híbrida 3 Capas", () => {
     mocks.getSession.mockResolvedValue(mockUser);
     mocks.requirePermission.mockResolvedValue(mockUser);
     mocks.$transaction.mockImplementation(async (callback, options) => {
+      void options;
       // Pass the options to verify timeout configuration
       return callback(mocks.tx);
     });

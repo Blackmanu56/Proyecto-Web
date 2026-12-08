@@ -153,4 +153,20 @@ describe("rechazarReposicion", () => {
     expect(result.error).toBe("No tiene permisos para realizar esta acción.");
     expect(mocks.tx.solicitudReposicion.update).not.toHaveBeenCalled();
   });
+
+  it("rejects non-admins with legacy approval permission", async () => {
+    const stockSession = {
+      userId: 5,
+      username: "stock",
+      role: "ENCARGADO_STOCK",
+      permissions: ["productos.aprobar_reposicion"],
+    };
+    mocks.getSession.mockResolvedValue(stockSession);
+    mocks.requirePermission.mockResolvedValue(stockSession);
+
+    const result = await rechazarReposicion(100, "Motivo");
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
 });

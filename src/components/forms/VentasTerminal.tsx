@@ -18,7 +18,6 @@ CreditCard,
 Eraser,
 Eye,
 Flame,
-Info,
 Layers,
 Minus,
 Package,
@@ -26,7 +25,6 @@ Plus,
 Printer,
 Search,
 ShoppingCart,
-Sparkles,
 Star,
 Tag,
 Trash2,
@@ -331,7 +329,7 @@ export default function VentasTerminal({
     const comboSavings = Math.max(0, regularSum - combo.precio);
 
     // Agregar repuestos del combo al carrito
-    let newCart = [...cart];
+    const newCart = [...cart];
     for (const item of combo.items) {
       const prod = productos.find(p => p.id === item.productoId) || item.producto;
       const itemPrice = (prod.ecommerce?.enOferta && prod.ecommerce.precioOferta != null && prod.ecommerce.precioOferta > 0)
@@ -1270,7 +1268,7 @@ export default function VentasTerminal({
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-amber-300">
                     {estadoCaja.motivo === "CAJA_VENCIDA"
-                      ? "Caja vencida (+24 horas abierta)"
+                       ? "Caja vencida"
                       : "Caja cerrada"}
                   </p>
                   <p className="text-[11px] text-amber-200/90 mt-0.5 leading-snug">

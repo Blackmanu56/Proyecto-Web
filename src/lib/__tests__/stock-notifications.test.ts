@@ -47,6 +47,9 @@ const PRODUCT_BASE = {
   activo: true,
 };
 
+type NotificationQuery = { where?: { tipo?: string; leida?: boolean; usuarioId?: number } };
+type ExistingUnread = Record<string, unknown> | null | ((args: NotificationQuery) => Record<string, unknown> | null);
+
 // ─── Default params ─────────────────────────────────────────────────────────
 
 function defaultParams(overrides: Record<string, unknown> = {}) {
@@ -69,7 +72,7 @@ function setupPrismaMocks(
   options: {
     preferencias?: Array<{ usuarioId: number; tipo: string; habilitada: boolean }>;
     activeProducts?: Array<{ id: number; cantidad: number; stockMinimo: number; activo?: boolean }>;
-    existingUnread?: any;
+    existingUnread?: ExistingUnread;
   } = {}
 ) {
   mocks.producto.findUnique.mockResolvedValue({ ...PRODUCT_BASE, ...productOverrides });
@@ -85,7 +88,7 @@ function setupPrismaMocks(
   mocks.preferenciaNotificacion.findMany.mockResolvedValue(options.preferencias ?? []);
   mocks.notificacion.create.mockResolvedValue({ id: 1 });
   mocks.notificacion.createMany.mockResolvedValue({ count: 0 });
-  mocks.notificacion.findFirst.mockImplementation(async (args: any) => {
+  mocks.notificacion.findFirst.mockImplementation(async (args: NotificationQuery) => {
     if (typeof options.existingUnread === "function") {
       return options.existingUnread(args);
     }
@@ -138,7 +141,7 @@ describe("evaluarYNotificarStock (Grouped notifications)", () => {
     // 7 products are now critical, existing unread has id 99
     setupPrismaMocks({}, {
       activeProducts: Array.from({ length: 7 }, (_, i) => ({ id: i + 1, cantidad: 2, stockMinimo: 5 })),
-      existingUnread: (args: any) => {
+      existingUnread: (args: NotificationQuery) => {
         if (args?.where?.tipo === "STOCK_CRITICO" && !args?.where?.leida) {
           return { id: 99, tipo: "STOCK_CRITICO", usuarioId: args.where.usuarioId, mensaje: "Se detectaron 6 productos con stock crítico" };
         }
@@ -290,7 +293,7 @@ describe("verificarStockActual (Grouped sync)", () => {
         { id: 1, cantidad: 3, stockMinimo: 5 },
         { id: 2, cantidad: 2, stockMinimo: 5 },
       ],
-      existingUnread: (args: any) => {
+      existingUnread: (args: NotificationQuery) => {
         if (args?.where?.tipo === "STOCK_CRITICO" && args?.where?.leida === false) {
           return { id: 77, tipo: "STOCK_CRITICO", usuarioId: args.where.usuarioId };
         }

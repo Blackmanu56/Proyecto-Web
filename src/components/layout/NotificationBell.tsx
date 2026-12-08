@@ -24,7 +24,7 @@ export default function NotificationBell() {
 
   // Poll every 30s + immediate fetch
   useEffect(() => {
-    fetchCount();
+    queueMicrotask(fetchCount);
     const interval = setInterval(fetchCount, 30_000);
     return () => clearInterval(interval);
   }, [fetchCount]);

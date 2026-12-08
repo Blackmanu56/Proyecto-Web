@@ -41,7 +41,7 @@ export default function ProductosReport({
   // Carga diferida de reposición al activarse
   useEffect(() => {
     if (!repoLoaded && activeSubView === "reposicion") {
-      setLoadingRepo(true);
+      queueMicrotask(() => setLoadingRepo(true));
       startTransition(async () => {
         const data = await getReposicionProductosData();
         setReposicionData(data);

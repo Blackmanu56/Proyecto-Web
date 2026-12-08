@@ -822,7 +822,10 @@ export async function getCierresMensuales(
 
     return Array.from(grupos.values())
       .sort((a, b) => b.anio * 100 + b.mesNum - (a.anio * 100 + a.mesNum))
-      .map(({ mesNum, ...g }) => g);
+      .map(({ mesNum, ...g }) => {
+        void mesNum;
+        return g;
+      });
   } catch (error) {
     console.error("Error en getCierresMensuales:", error);
     return [];
@@ -1725,6 +1728,10 @@ export async function getUsuariosActivos() {
 // ─── Helpers ─────────────────────────────────────────────────
 
 type DateRangeFilter = { gte?: Date; lte?: Date };
+type DateFilterResult =
+  | Prisma.VentaWhereInput
+  | Prisma.CajaWhereInput
+  | { createdAt?: DateRangeFilter };
 
 function buildDateFilter(fechaDesde?: string, fechaHasta?: string): Prisma.VentaWhereInput;
 function buildDateFilter(fechaDesde: string | undefined, fechaHasta: string | undefined, field: "fechaApertura"): Prisma.CajaWhereInput;
@@ -1734,7 +1741,7 @@ function buildDateFilter(
   fechaDesde?: string,
   fechaHasta?: string,
   field: "fecha" | "fechaApertura" | "fechaCierre" | "createdAt" = "fecha"
-): any {
+): DateFilterResult {
   if (!fechaDesde && !fechaHasta) return {};
 
   const range: DateRangeFilter = {};
@@ -3545,6 +3552,7 @@ export interface ProveedorReposicionRow {
 }
 
 export interface ProveedorProductoRow {
+  id: number;
   nombre: string;
   codigo: string;
   categoria: string;
@@ -3708,6 +3716,7 @@ export async function getProveedoresDashboard(
       // Detalle de productos del proveedor (sección expandida de la tabla)
       const detalleArr = productosPorProveedorId.get(prod.proveedorId) ?? [];
       detalleArr.push({
+        id: prod.id,
         nombre: prod.nombre,
         codigo: prod.codigo ?? "—",
         categoria: prod.categoria?.nombre ?? "—",
@@ -4017,7 +4026,7 @@ export async function getProductosSinMovimientoStats(
     let nuncaVendidos = 0;
     let sinVentasRecientes = 0;
     let conVentasRecientes = 0;
-    let creadosRecientemente = 0;
+    const creadosRecientemente = 0;
 
     const productosSinVentas: ProductoSinVentaRow[] = [];
     const productosNuncaVendidos: ProductoNuncaVendidoRow[] = [];

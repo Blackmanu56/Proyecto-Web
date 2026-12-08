@@ -11,6 +11,10 @@ export interface ProductCommercialMetadata {
   motosCompatibles: string[];
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 /**
  * Genera la descripción descriptiva por defecto para productos que aún no tengan una personalizada guardada.
  */
@@ -38,10 +42,9 @@ export function parseProductMetadata(rawDescripcion?: string | null): ProductCom
   // Intentar parsear como JSON si tiene formato de objeto
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     try {
-      const parsed = JSON.parse(trimmed);
+      const parsed: unknown = JSON.parse(trimmed);
       if (
-        typeof parsed === "object" &&
-        parsed !== null &&
+        isRecord(parsed) &&
         ("texto" in parsed ||
           "descripcion" in parsed ||
           "especificaciones" in parsed ||
@@ -67,20 +70,20 @@ export function parseProductMetadata(rawDescripcion?: string | null): ProductCom
           parsed.universal ||
           parsed.esUniversal ||
           (Array.isArray(parsed.motosCompatibles) &&
-            parsed.motosCompatibles.some((m: any) => typeof m === "string" && m.trim().toUpperCase() === "UNIVERSAL"))
+            parsed.motosCompatibles.some((m: unknown) => typeof m === "string" && m.trim().toUpperCase() === "UNIVERSAL"))
         );
 
         const especificaciones: ProductSpec[] = Array.isArray(parsed.especificaciones)
           ? parsed.especificaciones
               .filter(
-                (s: any) =>
-                  s &&
+                (s: unknown) =>
+                  isRecord(s) &&
                   typeof s.caracteristica === "string" &&
                   typeof s.valor === "string" &&
                   s.caracteristica.trim().length > 0 &&
                   s.valor.trim().length > 0
               )
-              .map((s: any) => ({
+              .map((s) => ({
                 caracteristica: s.caracteristica.trim(),
                 valor: s.valor.trim(),
               }))
@@ -88,7 +91,7 @@ export function parseProductMetadata(rawDescripcion?: string | null): ProductCom
 
         const motosCompatibles: string[] = Array.isArray(parsed.motosCompatibles)
           ? parsed.motosCompatibles
-              .filter((m: any) => typeof m === "string" && m.trim().length > 0 && m.trim().toUpperCase() !== "UNIVERSAL")
+              .filter((m: unknown): m is string => typeof m === "string" && m.trim().length > 0 && m.trim().toUpperCase() !== "UNIVERSAL")
               .map((m: string) => m.trim())
           : [];
 

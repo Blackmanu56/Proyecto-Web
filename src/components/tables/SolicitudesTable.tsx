@@ -21,10 +21,19 @@ import {
   Layers,
   DollarSign,
   User,
+  Edit3,
 } from "lucide-react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import SolicitudStockDetail from "@/components/ui/SolicitudStockDetail";
 import SolicitudPrecioDetail from "@/components/ui/SolicitudPrecioDetail";
+import SolicitudEstadoProductoDetail from "@/components/ui/SolicitudEstadoProductoDetail";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   aprobarSolicitudUnificada,
   rechazarSolicitudUnificada,
@@ -35,6 +44,7 @@ import {
   rechazarSolicitudCaja,
 } from "@/actions/caja";
 import { toast } from "sonner";
+import { SolicitudTipo } from "@/lib/solicitudes-visibility";
 
 /* ────────────────────── Types ────────────────────── */
 
@@ -56,10 +66,22 @@ interface SolicitudUnificada {
   precioCompraNuevo?: number | null;
   precioVentaActual?: number | null;
   precioVentaNuevo?: number | null;
+  estadoActual?: string;
+  estadoSolicitado?: string;
+  nombreActual?: string | null;
+  nombrePropuesto?: string | null;
+  marcaActual?: string | null;
+  marcaPropuesta?: string | null;
+  categoriaActual?: string | null;
+  categoriaPropuesta?: string | null;
+  proveedorActual?: string | null;
+  proveedorPropuesto?: string | null;
+  stockMinimoActual?: number | null;
+  stockMinimoPropuesto?: number | null;
   observacionResolucion?: string | null;
   aprobadorNombre?: string | null;
   fechaResolucion?: Date | string | null;
-  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio";
+  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio" | "solicitud_estado_producto" | "solicitud_edicion_producto";
   producto?: {
     id: number;
     nombre: string;
@@ -80,6 +102,7 @@ interface SolicitudesTableProps {
   userRole: string;
   userId: number;
   initialFilter?: string;
+  allowedTypes: SolicitudTipo[];
 }
 
 type EstadoTab = "TODAS" | "PENDIENTE" | "APROBADA" | "RECHAZADA" | "CANCELADA";
@@ -91,6 +114,8 @@ type TipoFilter =
   | "Producto-Resta"
   | "Producto-Reposición"
   | "Producto-Precio"
+  | "Producto-Estado"
+  | "Producto-Edición"
   | "Caja-Apertura"
   | "Caja-Cierre"
   | "Caja-Ajuste efectivo"
@@ -122,6 +147,8 @@ const SUBTIPO_BY_MODULO: Record<
     { value: "Producto-Reposición", label: "Producto — Reposición", icon: TrendingUp },
     { value: "Producto-Resta", label: "Producto — Resta", icon: TrendingDown },
     { value: "Producto-Precio", label: "Producto — Cambio de precio", icon: DollarSign },
+    { value: "Producto-Estado", label: "Producto — Cambio de estado", icon: Check },
+    { value: "Producto-Edición", label: "Producto — Edición", icon: Edit3 },
     { value: "Caja-Apertura", label: "Caja — Apertura", icon: Wallet },
     { value: "Caja-Cierre", label: "Caja — Cierre", icon: Wallet },
     { value: "Caja-Ajuste efectivo", label: "Caja — Ajuste efectivo", icon: Wallet },
@@ -133,6 +160,8 @@ const SUBTIPO_BY_MODULO: Record<
     { value: "Producto-Reposición", label: "Reposición de stock", icon: TrendingUp },
     { value: "Producto-Resta", label: "Resta de stock", icon: TrendingDown },
     { value: "Producto-Precio", label: "Cambio de precio", icon: DollarSign },
+    { value: "Producto-Estado", label: "Cambio de estado", icon: Check },
+    { value: "Producto-Edición", label: "Edición de producto", icon: Edit3 },
   ],
   CAJA: [
     { value: "TODOS", label: "Todos de caja", icon: Wallet },
@@ -143,6 +172,24 @@ const SUBTIPO_BY_MODULO: Record<
     { value: "Caja-Egreso", label: "Egreso / Gasto", icon: Wallet },
   ],
 };
+
+const TIPO_ICON_BY_VALUE: Record<string, React.ElementType> = {
+  "Producto-Reposición": TrendingUp,
+  "Producto-Resta": TrendingDown,
+  "Producto-Precio": DollarSign,
+  "Producto-Estado": Check,
+  "Producto-Edición": Edit3,
+  "Caja-Apertura": Wallet,
+  "Caja-Cierre": Wallet,
+  "Caja-Ajuste efectivo": Wallet,
+  "Caja-Ajuste banco": Wallet,
+  "Caja-Egreso": Wallet,
+};
+
+function solicitudTipoIcon(tipo: string) {
+  const Icon = TIPO_ICON_BY_VALUE[tipo];
+  return Icon ? <Icon size={13} className="shrink-0 text-violet-400" /> : null;
+}
 
 const MODULO_TONE = {
   trigger: "border-[#0284C7]/25 hover:border-[#0284C7]/60 focus-visible:border-[#0284C7] focus-visible:ring-[#0284C7]/20 data-[state=open]:border-[#0284C7]/70 data-[state=open]:ring-[#0284C7]/20",
@@ -250,12 +297,17 @@ function TipoFilterSelect({
   value,
   onValueChange,
   modulo,
+  allowedTypes,
 }: {
   value: TipoFilter;
   onValueChange: (v: TipoFilter) => void;
   modulo: ModuloFilter;
+  allowedTypes: SolicitudTipo[];
 }) {
-  const options = SUBTIPO_BY_MODULO[modulo] || SUBTIPO_BY_MODULO.TODOS;
+  const allowed = new Set(allowedTypes);
+  const options = (SUBTIPO_BY_MODULO[modulo] || SUBTIPO_BY_MODULO.TODOS).filter(
+    (option) => option.value === "TODOS" || allowed.has(option.value as SolicitudTipo)
+  );
   const selectedOption = options.find((o) => o.value === value) ?? options[0];
   const IconComponent = selectedOption.icon;
 
@@ -768,11 +820,110 @@ function CajaDetailModal({
 
 /* ────────────────────── Component ────────────────────── */
 
+function SolicitudEdicionDetail({ solicitud, userRole, onClose, onSuccess }: { solicitud: SolicitudUnificada; userRole: string; onClose: () => void; onSuccess: () => void }) {
+  const [pending, startTransition] = useTransition();
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [error, setError] = useState("");
+  const approve = () => startTransition(async () => { const result = await aprobarSolicitudUnificada(solicitud.id, "solicitud_edicion_producto"); if (result.error) toast.error(result.error); else { toast.success("Solicitud aprobada"); onSuccess(); } });
+  const reject = () => {
+    const reason = rejectionReason.trim();
+    if (!reason) {
+      setError("El motivo de rechazo es obligatorio.");
+      return;
+    }
+    setError("");
+    startTransition(async () => {
+      const result = await rechazarSolicitudUnificada(solicitud.id, "solicitud_edicion_producto", reason);
+      if (result.error) setError(result.error);
+      else { toast.success("Solicitud rechazada"); onSuccess(); }
+    });
+  };
+  const TypeIcon = TIPO_ICON_BY_VALUE[solicitud.tipo] ?? Edit3;
+  const comparisonRows = [
+    ["Nombre", solicitud.nombreActual, solicitud.nombrePropuesto],
+    ["Marca", solicitud.marcaActual || "—", solicitud.marcaPropuesta || "—"],
+    ["Categoría", solicitud.categoriaActual, solicitud.categoriaPropuesta],
+    ["Proveedor", solicitud.proveedorActual, solicitud.proveedorPropuesto],
+    ["Stock mínimo", solicitud.stockMinimoActual, solicitud.stockMinimoPropuesto],
+  ] as const;
+
+  return (
+    <Dialog open={true} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-[620px] max-h-[90vh] overflow-y-auto scrollbar-thin bg-[var(--card)] border-[var(--border)] text-[var(--text)] p-6 shadow-2xl rounded-2xl">
+        <DialogHeader className="space-y-3 pb-4 border-b border-[var(--border)]">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400 ring-1 ring-violet-500/25">
+                <TypeIcon size={22} />
+              </div>
+              <div className="min-w-0">
+                <DialogTitle className="flex items-center gap-2 text-lg font-bold text-[var(--text)]">
+                  <span>Edición de producto #{solicitud.id}</span>
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 break-words text-xs text-[var(--text-secondary)]">
+                  {solicitud.productoNombre} · {solicitud.solicitanteNombre}
+                </DialogDescription>
+              </div>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="mt-2 overflow-x-auto rounded-xl border border-[var(--border)]">
+          <div className="grid min-w-[20rem] grid-cols-[minmax(5rem,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 bg-[var(--bg)] px-2 py-2 text-[10px] font-bold uppercase text-[var(--text-secondary)] sm:px-3">
+            <span>Campo</span>
+            <span>Actual</span>
+            <span>Propuesto</span>
+          </div>
+          {comparisonRows.map(([label, current, proposed]) => (
+            <div
+              key={label}
+              className="grid min-w-[20rem] grid-cols-[minmax(5rem,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 border-t border-[var(--border)] px-2 py-2 text-xs sm:px-3 sm:text-sm"
+            >
+              <span className="min-w-0 break-words font-semibold text-[var(--text-secondary)]">{label}</span>
+              <span className="min-w-0 break-words text-[var(--text)]">{current ?? "—"}</span>
+              <span className="min-w-0 break-words font-bold text-emerald-400">{proposed ?? "—"}</span>
+            </div>
+          ))}
+        </div>
+
+        {userRole === "ADMINISTRADOR" && solicitud.estado === "PENDIENTE" && (
+          <div className="mt-4 space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor={`product-edit-rejection-${solicitud.id}`} className="text-xs font-bold text-[var(--text-secondary)]">
+                Motivo de rechazo
+              </label>
+              <textarea
+                id={`product-edit-rejection-${solicitud.id}`}
+                value={rejectionReason}
+                onChange={(event) => { setRejectionReason(event.target.value); if (error) setError(""); }}
+                rows={3}
+                disabled={pending}
+                placeholder="Describe el motivo del rechazo"
+                className="w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm text-[var(--text)] outline-none transition focus:border-rose-500 focus:ring-1 focus:ring-rose-500 disabled:opacity-50"
+              />
+              {error && <p className="text-xs font-semibold text-rose-400" role="alert">{error}</p>}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={pending} onClick={reject} className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                Rechazar
+              </button>
+              <button type="button" disabled={pending} onClick={approve} className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                Aprobar
+              </button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function SolicitudesTable({
   solicitudes,
   userRole,
   userId,
   initialFilter,
+  allowedTypes,
 }: SolicitudesTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -792,6 +943,7 @@ export default function SolicitudesTable({
   });
   const [search, setSearch] = useState("");
   const [moduloFilter, setModuloFilter] = useState<ModuloFilter>(() => {
+    if (userRole !== "ADMINISTRADOR") return "TODOS";
     if (initialFilter === "PRODUCTOS") return "PRODUCTOS";
     if (initialFilter === "CAJA") return "CAJA";
     return "TODOS";
@@ -812,6 +964,8 @@ export default function SolicitudesTable({
   const [rejectionReason, setRejectionReason] = useState("");
   const [actionPendingId, setActionPendingId] = useState<number | null>(null);
   const [, startActionTransition] = useTransition();
+  const isAdmin = userRole === "ADMINISTRADOR";
+  const effectiveModuloFilter = isAdmin ? moduloFilter : "TODOS";
 
   const lastProcessedParamsRef = useRef<string | null>(null);
 
@@ -879,7 +1033,7 @@ export default function SolicitudesTable({
 
   const hasActiveFilters =
     search !== "" ||
-    moduloFilter !== "TODOS" ||
+    effectiveModuloFilter !== "TODOS" ||
     tipoFilter !== "TODOS" ||
     usuarioFilter !== "TODOS" ||
     filter !== "PENDIENTE" ||
@@ -904,7 +1058,7 @@ export default function SolicitudesTable({
     if (
       sol.tipo === "Producto-Reposición" ||
       sol.origenTabla === "solicitud_reposicion" ||
-      (sol.origen === "PRODUCTOS" && sol.tipo !== "Producto-Resta")
+      sol.origenTabla === undefined
     ) {
       // Reposición requiere definir forma de pago y verificar precio de compra
       handleVer(sol);
@@ -993,7 +1147,9 @@ export default function SolicitudesTable({
   };
 
   const filteredByCriteria = useMemo(() => {
+    const allowed = new Set(allowedTypes);
     return solicitudes.filter((s) => {
+      if (!allowed.has(s.tipo as SolicitudTipo)) return false;
       if (search) {
         const q = search.toLowerCase();
         const matchId = String(s.id).includes(q) || `#${s.id}`.includes(q);
@@ -1007,7 +1163,7 @@ export default function SolicitudesTable({
           return false;
         }
       }
-      if (moduloFilter !== "TODOS" && s.origen !== moduloFilter) {
+      if (effectiveModuloFilter !== "TODOS" && s.origen !== effectiveModuloFilter) {
         return false;
       }
       if (tipoFilter !== "TODOS" && s.tipo !== tipoFilter) {
@@ -1018,7 +1174,7 @@ export default function SolicitudesTable({
       }
       return true;
     });
-  }, [solicitudes, search, moduloFilter, tipoFilter, usuarioFilter]);
+  }, [solicitudes, allowedTypes, search, effectiveModuloFilter, tipoFilter, usuarioFilter]);
 
   const counts = useMemo(() => {
     return {
@@ -1062,7 +1218,13 @@ export default function SolicitudesTable({
       activo: true,
     },
     solicitante: { id: sol.solicitanteId, nombreCompleto: sol.solicitanteNombre },
-    origenTabla: sol.origenTabla,
+    origenTabla:
+      sol.origenTabla === "solicitud_stock" ||
+      sol.origenTabla === "solicitud_reposicion" ||
+      sol.origenTabla === "solicitud_precio" ||
+      sol.origenTabla === "solicitud_caja"
+        ? sol.origenTabla
+        : undefined,
   });
 
   const showActionsColumn = filter === "TODAS" || filter === "PENDIENTE";
@@ -1167,13 +1329,16 @@ export default function SolicitudesTable({
         <div className="hidden xl:block w-px h-10 bg-[var(--border)]/70 mb-0.5" />
 
         {/* Modulo Filter */}
-        <ModuloFilterSelect value={moduloFilter} onValueChange={handleModuloChange} />
+        {isAdmin && (
+          <ModuloFilterSelect value={moduloFilter} onValueChange={handleModuloChange} />
+        )}
 
         {/* Tipo Filter */}
         <TipoFilterSelect
           value={tipoFilter}
           onValueChange={setTipoFilter}
-          modulo={moduloFilter}
+          modulo={effectiveModuloFilter}
+          allowedTypes={allowedTypes}
         />
 
         {/* Usuario Filter (Solo visible para Administrador) */}
@@ -1261,7 +1426,8 @@ export default function SolicitudesTable({
 
                   {/* Tipo */}
                   <td className="px-4 py-3.5 whitespace-nowrap">
-                    <span className="text-xs font-bold text-[var(--text)]">
+                    <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-bold text-[var(--text)]">
+                      {solicitudTipoIcon(sol.tipo)}
                       {sol.tipo}
                     </span>
                   </td>
@@ -1379,6 +1545,11 @@ export default function SolicitudesTable({
         </table>
       </div>
 
+      {/* Modal: PRODUCTOS (Edición) */}
+      {selectedSolicitud && selectedSolicitud.origen === "PRODUCTOS" && selectedSolicitud.origenTabla === "solicitud_edicion_producto" && (
+        <SolicitudEdicionDetail solicitud={selectedSolicitud} userRole={userRole} onClose={handleCloseModal} onSuccess={() => { handleCloseModal(); router.refresh(); }} />
+      )}
+
       {/* Modal: PRODUCTOS (Precio) → SolicitudPrecioDetail */}
       {selectedSolicitud &&
         selectedSolicitud.origen === "PRODUCTOS" &&
@@ -1399,11 +1570,40 @@ export default function SolicitudesTable({
           />
         )}
 
+      {/* Modal: PRODUCTOS (Estado) → SolicitudEstadoProductoDetail */}
+      {selectedSolicitud &&
+        selectedSolicitud.origen === "PRODUCTOS" &&
+        selectedSolicitud.origenTabla === "solicitud_estado_producto" && (
+          <SolicitudEstadoProductoDetail
+            open={true}
+            onOpenChange={(open) => { if (!open) handleCloseModal(); }}
+            solicitud={{
+              id: selectedSolicitud.id,
+              estado: selectedSolicitud.estado,
+              fecha: selectedSolicitud.fecha,
+              solicitanteId: selectedSolicitud.solicitanteId,
+              solicitanteNombre: selectedSolicitud.solicitanteNombre,
+              estadoActual: selectedSolicitud.estadoActual ?? "—",
+              estadoSolicitado: selectedSolicitud.estadoSolicitado ?? "—",
+              motivo: selectedSolicitud.motivo ?? selectedSolicitud.detalle,
+              observacionResolucion: selectedSolicitud.observacionResolucion,
+              aprobadorNombre: selectedSolicitud.aprobadorNombre,
+              fechaResolucion: selectedSolicitud.fechaResolucion,
+              producto: selectedSolicitud.producto,
+            }}
+            currentUserId={userId}
+            userRole={userRole}
+            onSuccess={() => { handleCloseModal(); router.refresh(); }}
+          />
+        )}
+
       {/* Modal: PRODUCTOS (Stock) → SolicitudStockDetail */}
       {selectedSolicitud &&
         selectedSolicitud.origen === "PRODUCTOS" &&
         selectedSolicitud.origenTabla !== "solicitud_precio" &&
-        selectedSolicitud.tipo !== "Producto-Precio" && (
+        selectedSolicitud.tipo !== "Producto-Precio" &&
+        selectedSolicitud.tipo !== "Producto-Edición" &&
+        selectedSolicitud.tipo !== "Producto-Estado" && (
           <SolicitudStockDetail
             open={true}
             onOpenChange={(open) => {

@@ -146,6 +146,18 @@ describe("requirePermission", () => {
       "Rol inactivo o sin permisos vigentes."
     );
   });
+
+  it.each([
+    ["ENCARGADO_VENTAS", ventasSession],
+    ["ENCARGADO_STOCK", stockSession],
+  ])("keeps %s module access compatible with stored roles without solicitudes.ver", async (_, makeSession) => {
+    const session = makeSession();
+    findUniqueMock.mockResolvedValueOnce(dbUserFromSession(session));
+
+    await expect(requirePermission("solicitudes.ver", session)).resolves.toMatchObject({
+      role: session.role,
+    });
+  });
 });
 
 describe("hasPermission", () => {

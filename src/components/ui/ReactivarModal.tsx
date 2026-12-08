@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { reactivarProducto } from "@/actions/productos";
+import { crearSolicitudEstadoProducto } from "@/actions/solicitudes-estado-producto";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,7 @@ interface ReactivarModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   producto: { id: number; nombre: string };
+  userRole?: string;
   onSuccess?: () => void;
 }
 
@@ -30,6 +32,7 @@ function ReactivarModalContent({
   open,
   onOpenChange,
   producto,
+  userRole,
   onSuccess,
 }: ReactivarModalProps) {
   const [observacion, setObservacion] = useState("");
@@ -42,10 +45,9 @@ function ReactivarModalContent({
     setError(null);
 
     try {
-      const result = await reactivarProducto(
-        producto.id,
-        observacion.trim() || undefined
-      );
+      const result = userRole === "ENCARGADO_STOCK"
+        ? await crearSolicitudEstadoProducto(producto.id, "ACTIVO", "REACTIVACION", observacion.trim() || undefined)
+        : await reactivarProducto(producto.id, observacion.trim() || undefined);
 
       if (result?.error) {
         setError(result.error);
@@ -81,7 +83,7 @@ function ReactivarModalContent({
         {success ? (
           <div className="py-8 text-center">
             <p className="text-success font-semibold">
-              Producto reactivado correctamente
+               {userRole === "ENCARGADO_STOCK" ? "Solicitud enviada para aprobación" : "Producto reactivado correctamente"}
             </p>
           </div>
         ) : (
@@ -123,7 +125,7 @@ function ReactivarModalContent({
               disabled={loading}
               loading={loading}
             >
-              Reactivar
+               {userRole === "ENCARGADO_STOCK" ? "Solicitar reactivación" : "Reactivar"}
             </Button>
           </DialogFooter>
         )}

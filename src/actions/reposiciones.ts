@@ -17,6 +17,7 @@ import {
 import type { OrigenPagoCompraValue } from "@/lib/caja-ajuste";
 import { registrarMovimiento } from "@/lib/movimiento-producto";
 import { evaluarYNotificarStock } from "@/lib/stock-notifications";
+import { getAllowedSolicitudTypes, SOLICITUD_TYPES } from "@/lib/solicitudes-visibility";
 
 // ─── Shared error handling ────────────────────────────────────────────────
 
@@ -42,6 +43,14 @@ async function requireReposicionPermission(permission: string) {
     }
     throw error;
   }
+}
+
+async function requireReposicionAdministrator() {
+  const session = await requireReposicionPermission("productos.aprobar_reposicion");
+  if (session.role !== "ADMINISTRADOR") {
+    failBusiness("No tiene permisos para realizar esta acción.");
+  }
+  return session;
 }
 
 function reposicionActionError(error: unknown) {
@@ -76,6 +85,9 @@ export async function solicitarReposicion(
 ) {
   try {
     const session = await requireReposicionPermission("productos.reponer");
+    if (!getAllowedSolicitudTypes(session).includes(SOLICITUD_TYPES.REPOSICION)) {
+      throw new Error("Este rol no puede crear solicitudes de productos.");
+    }
 
     const validation = solicitarReposicionSchema.safeParse(input);
     if (!validation.success) {
@@ -169,7 +181,7 @@ export async function reponerStockDirecto(
   }
 ) {
   try {
-    const session = await requireReposicionPermission("productos.reponer");
+    const session = await requireReposicionAdministrator();
 
     const validation = solicitarReposicionSchema.safeParse(input);
     if (!validation.success) {
@@ -248,7 +260,7 @@ export async function aprobarReposicion(
   medioPago?: "EFECTIVO_CAJA" | "TRANSFERENCIA_BANCARIA"
 ) {
   try {
-    const session = await requireReposicionPermission("productos.aprobar_reposicion");
+    const session = await requireReposicionAdministrator();
 
     const resultado = await prisma.$transaction(async (tx) => {
       const solicitud = await tx.solicitudReposicion.findUnique({
@@ -319,13 +331,14 @@ export async function aprobarReposicion(
       });
 
       // Notify the employee that their solicitud was approved (respetando preferencias)
-      if (prisma?.preferenciaNotificacion?.findUnique && (tx as any)?.notificacion?.create) {
+      const notificacion = "notificacion" in tx ? tx.notificacion : undefined;
+      if (prisma?.preferenciaNotificacion?.findUnique && notificacion?.create) {
         try {
           const prefAprobada = await prisma.preferenciaNotificacion.findUnique({
             where: { usuarioId_tipo: { usuarioId: solicitud.solicitanteId, tipo: "SOLICITUD_APROBADA" } },
           });
           if (prefAprobada?.habilitada !== false) {
-            await (tx as any).notificacion.create({
+            await notificacion.create({
               data: {
                 usuarioId: solicitud.solicitanteId,
                 tipo: "SOLICITUD_APROBADA",
@@ -381,7 +394,7 @@ export async function aprobarReposicion(
 
 export async function rechazarReposicion(id: number, respuesta: string) {
   try {
-    await requireReposicionPermission("productos.aprobar_reposicion");
+    await requireReposicionAdministrator();
 
     await prisma.$transaction(async (tx) => {
       const solicitud = await tx.solicitudReposicion.findUnique({
@@ -408,13 +421,14 @@ export async function rechazarReposicion(id: number, respuesta: string) {
       });
 
       // Notify the employee that their solicitud was rejected (respetando preferencias)
-      if (prisma?.preferenciaNotificacion?.findUnique && (tx as any)?.notificacion?.create) {
+      const notificacion = "notificacion" in tx ? tx.notificacion : undefined;
+      if (prisma?.preferenciaNotificacion?.findUnique && notificacion?.create) {
         try {
           const prefRechazada = await prisma.preferenciaNotificacion.findUnique({
             where: { usuarioId_tipo: { usuarioId: solicitud.solicitanteId, tipo: "SOLICITUD_RECHAZADA" } },
           });
           if (prefRechazada?.habilitada !== false) {
-            await (tx as any).notificacion.create({
+            await notificacion.create({
               data: {
                 usuarioId: solicitud.solicitanteId,
                 tipo: "SOLICITUD_RECHAZADA",
@@ -453,7 +467,7 @@ export async function crearYaprobarReposicion(
   }
 ) {
   try {
-    const session = await requireReposicionPermission("productos.aprobar_reposicion");
+    const session = await requireReposicionAdministrator();
 
     const validation = solicitarReposicionSchema.safeParse(input);
     if (!validation.success) {
@@ -587,11 +601,14 @@ export async function getSolicitudesReposicion(filters: GetSolicitudesParams = {
     if (!session) failBusiness("No autenticado.");
 
     let resolvedSession: TokenPayload;
-    let enforcedSolicitanteId: number | undefined;
+    let isAdministrator = false;
 
     try {
-      // Try admin path first
+      // Try the approval permission first so administrators retain their broad
+      // scope. The returned session is fresh, so the role—not the permission—
+      // determines whether that scope is granted.
       resolvedSession = await requirePermission("productos.aprobar_reposicion", session);
+      isAdministrator = resolvedSession.role === "ADMINISTRADOR";
     } catch (error) {
       if (
         error instanceof Error &&
@@ -600,7 +617,6 @@ export async function getSolicitudesReposicion(filters: GetSolicitudesParams = {
         // Fallback to encargado path
         try {
           resolvedSession = await requirePermission("productos.reponer", session);
-          enforcedSolicitanteId = resolvedSession.userId;
         } catch {
           failBusiness("Acceso Denegado");
         }
@@ -609,13 +625,18 @@ export async function getSolicitudesReposicion(filters: GetSolicitudesParams = {
       }
     }
 
+    if (!getAllowedSolicitudTypes(resolvedSession).includes(SOLICITUD_TYPES.REPOSICION)) {
+      failBusiness("Este rol no puede consultar solicitudes de productos.");
+    }
+
     const where: Record<string, unknown> = {};
     if (filters.estado) where.estado = filters.estado;
     if (filters.productoId) where.productoId = filters.productoId;
 
-    // Enforce server-side data isolation for ENCARGADO_STOCK
-    if (enforcedSolicitanteId) {
-      where.solicitanteId = enforcedSolicitanteId;
+    // Only administrators can query across owners. Every supported non-admin
+    // product workflow is restricted to the current user's requests.
+    if (!isAdministrator) {
+      where.solicitanteId = resolvedSession.userId;
     } else if (filters.solicitanteId) {
       where.solicitanteId = filters.solicitanteId;
     }

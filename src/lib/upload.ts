@@ -17,7 +17,8 @@ export async function saveFile(file: File, folder: CatalogFolder = "productos"):
  * En Etapa 4, por política de reemplazo seguro no se eliminan físicamente imágenes
  * para evitar dejar sin imagen a otros productos o combos que compartan la referencia.
  */
-export async function deleteFile(_url: string): Promise<void> {
+export async function deleteFile(url: string): Promise<void> {
+  void url;
   // No-op intencional por seguridad
   return;
 }

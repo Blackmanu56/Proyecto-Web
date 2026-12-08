@@ -76,8 +76,10 @@ export default function CrearPedidoModal({
   const [successMessage, setSuccessMessage] = useState("");
 
   React.useEffect(() => {
-    setPrecioCompraActual(producto.precioCompra);
-    setPrecioVentaActual(producto.precioVenta ?? 0);
+    queueMicrotask(() => {
+      setPrecioCompraActual(producto.precioCompra);
+      setPrecioVentaActual(producto.precioVenta ?? 0);
+    });
   }, [producto.precioCompra, producto.precioVenta, open]);
 
   const cantidadNum = typeof cantidad === "number" ? cantidad : 0;

@@ -16,17 +16,14 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ChevronUp,
-  Filter,
-  Layers,
   Printer,
   RefreshCw,
   Search,
   User,
-  UserCheck,
 } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition, useRef } from "react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie,
+  Area, AreaChart, CartesianGrid, Cell, Pie,
   PieChart as RePie, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import DetalleEmpleadoModal from "./DetalleEmpleadoModal";

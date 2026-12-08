@@ -18,7 +18,7 @@ type UsuarioConRol = {
   rol: { id: number; nombre: string };
 };
 
-type RolOption = { id: number; nombre: string };
+type RolOption = { id: number; nombre: string; permisos: string[] };
 
 type RolCompleto = {
   id: number;

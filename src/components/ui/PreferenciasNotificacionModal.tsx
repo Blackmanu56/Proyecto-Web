@@ -99,7 +99,7 @@ export default function PreferenciasNotificacionModal({
 
   useEffect(() => {
     if (!open) return;
-    setLoading(true);
+    queueMicrotask(() => setLoading(true));
     (async () => {
       const res = await getPreferenciasNotificacion();
       if (!("error" in res)) {

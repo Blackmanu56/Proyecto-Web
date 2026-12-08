@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth.server";
 import { requirePermission } from "@/lib/auth-permissions";
 import { registrarMovimiento } from "@/lib/movimiento-producto";
+import { getAllowedSolicitudTypes, SOLICITUD_TYPES } from "@/lib/solicitudes-visibility";
 
 export interface CrearSolicitudPrecioInput {
   productoId: number;
@@ -17,8 +18,12 @@ export interface CrearSolicitudPrecioInput {
  * Crear una solicitud de cambio de precio (para usuarios no-admin).
  */
 export async function crearSolicitudPrecio(input: CrearSolicitudPrecioInput) {
-  try {
-    const session = await requirePermission("productos.editar", await getSession());
+    try {
+      const session = await requirePermission("productos.editar", await getSession());
+
+      if (session.role !== "ADMINISTRADOR" && session.role !== "ENCARGADO_STOCK") {
+        throw new Error("Solo los administradores y encargados de stock pueden solicitar cambios de precio.");
+      }
 
     const { productoId, nuevoPrecioCompra, nuevoPrecioVenta, motivo } = input;
 
@@ -149,8 +154,8 @@ export async function crearSolicitudPrecio(input: CrearSolicitudPrecioInput) {
  */
 export async function aprobarSolicitudPrecio(solicitudId: number, observacion?: string) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== "ADMINISTRADOR") {
+    const session = await requirePermission("solicitudes.precio_aprobar", await getSession());
+    if (session.role !== "ADMINISTRADOR") {
       throw new Error("Solo los administradores pueden aprobar solicitudes de cambio de precio.");
     }
 
@@ -293,8 +298,8 @@ export async function aprobarSolicitudPrecio(solicitudId: number, observacion?: 
  */
 export async function rechazarSolicitudPrecio(solicitudId: number, motivoRechazo?: string) {
   try {
-    const session = await getSession();
-    if (!session || session.role !== "ADMINISTRADOR") {
+    const session = await requirePermission("solicitudes.precio_aprobar", await getSession());
+    if (session.role !== "ADMINISTRADOR") {
       throw new Error("Solo los administradores pueden rechazar solicitudes de cambio de precio.");
     }
 
@@ -362,8 +367,8 @@ export async function rechazarSolicitudPrecio(solicitudId: number, motivoRechazo
  */
 export async function cancelarSolicitudPrecio(solicitudId: number) {
   try {
-    const session = await getSession();
-    if (!session) {
+    const jwtSession = await getSession();
+    if (!jwtSession) {
       throw new Error("No autenticado.");
     }
 
@@ -375,6 +380,26 @@ export async function cancelarSolicitudPrecio(solicitudId: number) {
       throw new Error("Solicitud no encontrada.");
     }
 
+    // Refresh authorization from the database. The JWT is only used to identify
+    // the user; never use its role, permissions, or user id for this action.
+    let session;
+    for (const permission of ["solicitudes.precio_crear", "productos.editar"]) {
+      try {
+        session = await requirePermission(permission, jwtSession);
+        break;
+      } catch {
+        // Try the legacy permission for price requests.
+      }
+    }
+    if (!session) {
+      throw new Error("No tienes permiso para cancelar esta solicitud.");
+    }
+
+    const allowedTypes = new Set(getAllowedSolicitudTypes(session));
+    if (!allowedTypes.has(SOLICITUD_TYPES.PRECIO)) {
+      throw new Error("No tienes permiso para cancelar esta solicitud.");
+    }
+
     if (solicitud.estado !== "PENDIENTE") {
       throw new Error("Solo se pueden cancelar solicitudes pendientes.");
     }
@@ -383,17 +408,28 @@ export async function cancelarSolicitudPrecio(solicitudId: number) {
       throw new Error("No tienes permiso para cancelar esta solicitud.");
     }
 
-    const actualizada = await prisma.solicitudPrecio.update({
-      where: { id: solicitudId },
+    const actualizada = await prisma.solicitudPrecio.updateMany({
+      where: { id: solicitudId, estado: "PENDIENTE" },
       data: {
         estado: "CANCELADA",
         fechaResolucion: new Date(),
       },
     });
 
+    if (actualizada.count === 0) {
+      throw new Error("La solicitud ya fue resuelta o modificada concurrentemente.");
+    }
+
     revalidatePath("/solicitudes");
 
-    return { success: true, solicitud: actualizada };
+    return {
+      success: true,
+      solicitud: {
+        ...solicitud,
+        estado: "CANCELADA",
+        fechaResolucion: new Date(),
+      },
+    };
   } catch (error: unknown) {
     console.error("Error en cancelarSolicitudPrecio:", error);
     return { error: error instanceof Error ? error.message : "Error al cancelar la solicitud de precio" };

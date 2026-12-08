@@ -68,6 +68,20 @@ export async function getProveedores() {
   }
 }
 
+/** Obtener proveedores activos para crear productos. */
+export async function getProveedoresActivos() {
+  try {
+    return await prisma.proveedor.findMany({
+      where: { activo: true },
+      select: { id: true, cuit: true, nombre: true, activo: true },
+      orderBy: { nombre: "asc" },
+    });
+  } catch (error) {
+    console.error("Error en getProveedoresActivos:", error);
+    return [];
+  }
+}
+
 /**
  * Obtener listado de clientes activos para dropdowns de filtros
  */

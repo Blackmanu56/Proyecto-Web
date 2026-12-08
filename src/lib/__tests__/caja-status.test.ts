@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  MAX_HORAS_CAJA_ABIERTA,
-  validarCajaHabilitadaParaVenta,
-} from "../caja-status";
+import { obtenerFechaArgentina, validarCajaHabilitadaParaVenta } from "../caja-status";
 
 describe("validarCajaHabilitadaParaVenta", () => {
   const baseNow = new Date("2026-09-24T16:00:00.000Z");
@@ -66,10 +63,8 @@ describe("validarCajaHabilitadaParaVenta", () => {
     expect(res.horasAbierta).toBe(2);
   });
 
-  it("permite la venta si la caja está ABIERTA y lleva exactamente 24 horas", () => {
-    const fechaApertura = new Date(
-      baseNow.getTime() - MAX_HORAS_CAJA_ABIERTA * 60 * 60 * 1000
-    );
+  it("permite la venta mientras apertura y ahora son el mismo día argentino", () => {
+    const fechaApertura = new Date("2026-09-24T12:00:00.000Z");
     const res = validarCajaHabilitadaParaVenta(
       {
         id: 4,
@@ -80,44 +75,94 @@ describe("validarCajaHabilitadaParaVenta", () => {
     );
 
     expect(res.habilitada).toBe(true);
-    expect(res.horasAbierta).toBe(24);
+    expect(res.horasAbierta).toBe(4);
   });
 
-  it("rechaza si la caja está ABIERTA pero superó las 24 horas (ej. 24h y 1 segundo)", () => {
-    const fechaApertura = new Date(
-      baseNow.getTime() - (MAX_HORAS_CAJA_ABIERTA * 60 * 60 * 1000 + 1000)
-    );
+  it("permite una caja abierta justo antes de medianoche argentina", () => {
+    const fechaApertura = new Date("2026-09-24T02:58:00.000Z");
     const res = validarCajaHabilitadaParaVenta(
       {
         id: 5,
         estado: "ABIERTA",
         fechaApertura,
       },
-      baseNow
+      new Date("2026-09-24T02:59:00.000Z")
     );
 
-    expect(res.habilitada).toBe(false);
-    expect(res.motivo).toBe("CAJA_VENCIDA");
-    expect(res.mensaje).toBe(
-      "La caja actual lleva abierta más de 24 horas. Debe realizar el cierre de caja antes de registrar nuevas ventas."
-    );
+    expect(res.habilitada).toBe(true);
   });
 
-  it("rechaza si la caja lleva abierta varios días (ej. 3 días)", () => {
-    const fechaApertura = new Date(
-      baseNow.getTime() - 3 * 24 * 60 * 60 * 1000
-    );
+  it("rechaza exactamente al comenzar el siguiente día argentino", () => {
+    const fechaApertura = new Date("2026-09-24T02:58:00.000Z");
     const res = validarCajaHabilitadaParaVenta(
       {
         id: 6,
         estado: "ABIERTA",
         fechaApertura,
       },
-      baseNow
+      new Date("2026-09-24T03:00:00.000Z")
     );
 
     expect(res.habilitada).toBe(false);
     expect(res.motivo).toBe("CAJA_VENCIDA");
-    expect(res.horasAbierta).toBe(72);
+    expect(res.mensaje).toBe(
+      "La caja pertenece a un día anterior. Debe realizar el cierre de caja antes de registrar nuevas ventas."
+    );
+  });
+
+  it("fails closed when apertura or ahora is invalid", () => {
+    const caja = {
+      id: 8,
+      estado: "ABIERTA",
+      fechaApertura: new Date("2026-09-24T12:00:00.000Z"),
+    };
+
+    expect(
+      validarCajaHabilitadaParaVenta(
+        { ...caja, fechaApertura: new Date("invalid") },
+        baseNow
+      )
+    ).toEqual({
+      habilitada: false,
+      motivo: "SIN_CAJA",
+      mensaje: "La fecha de apertura de la caja es inválida.",
+    });
+    expect(validarCajaHabilitadaParaVenta(caja, new Date("invalid"))).toEqual({
+      habilitada: false,
+      motivo: "SIN_CAJA",
+      mensaje: "La fecha actual es inválida.",
+    });
+  });
+
+  it("uses the Argentina IANA zone independently of the host timezone", () => {
+    const previousTZ = process.env.TZ;
+
+    try {
+      for (const hostTZ of ["UTC", "Pacific/Auckland"]) {
+        process.env.TZ = hostTZ;
+        expect(obtenerFechaArgentina(new Date("2026-12-07T02:59:59.000Z"))).toBe("2026-12-06");
+        expect(obtenerFechaArgentina(new Date("2026-12-07T03:00:00.000Z"))).toBe("2026-12-07");
+      }
+    } finally {
+      if (previousTZ === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previousTZ;
+      }
+    }
+  });
+
+  it("uses the Argentina zone for an opening at 21:29 and blocks after midnight", () => {
+    const res = validarCajaHabilitadaParaVenta(
+      {
+        id: 7,
+        estado: "ABIERTA",
+        fechaApertura: new Date("2026-12-07T00:29:00.000Z"),
+      },
+      new Date("2026-12-07T03:00:00.000Z")
+    );
+
+    expect(res.habilitada).toBe(false);
+    expect(res.motivo).toBe("CAJA_VENCIDA");
   });
 });

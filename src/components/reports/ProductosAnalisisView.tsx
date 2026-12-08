@@ -44,7 +44,7 @@ const DONUT_COLORS = {
   sinStock: "#f43f5e", // rose-500
 };
 
-type CategoriaLimit = "5" | "10" | "todas";
+type CategoriaLimit = "5" | "10";
 
 export default function ProductosAnalisisView({ productos }: Props) {
   // Estado para el selector del Top de categorías por stock
@@ -81,20 +81,16 @@ export default function ProductosAnalisisView({ productos }: Props) {
       .sort((a, b) => b.stock - a.stock);
   }, [productos]);
 
-  // Categorías a mostrar según el selector Top 5 / Top 10 / Todas
+  // Categorías a mostrar según el selector Top 5 / Top 10
   const displayedCategorias = useMemo(() => {
     if (categoriaLimit === "5") return stockPorCategoria.slice(0, 5);
-    if (categoriaLimit === "10") return stockPorCategoria.slice(0, 10);
-    return stockPorCategoria;
+    return stockPorCategoria.slice(0, 10);
   }, [stockPorCategoria, categoriaLimit]);
 
   // Altura del gráfico de categorías para garantizar visibilidad de todas las barras
   const categoriasChartHeight = useMemo(() => {
-    if (categoriaLimit === "5") return 240;
-    if (categoriaLimit === "10") return 280;
-    // Para "Todas", reservamos ~32px por categoría para que ninguna se achique o se oculte
-    return Math.max(280, displayedCategorias.length * 32 + 30);
-  }, [categoriaLimit, displayedCategorias.length]);
+    return categoriaLimit === "5" ? 240 : 280;
+  }, [categoriaLimit]);
 
   // B. Rentabilidad por Producto (Top 10 margen %)
   const rentabilidadTop = useMemo(() => {
@@ -170,7 +166,7 @@ export default function ProductosAnalisisView({ productos }: Props) {
   // Selector compacto para Top categorías
   const categoriaLimitSelector = (
     <div className="flex items-center gap-1">
-      {(["5", "10", "todas"] as const).map((opt) => (
+      {(["5", "10"] as const).map((opt) => (
         <button
           key={opt}
           type="button"
@@ -181,7 +177,7 @@ export default function ProductosAnalisisView({ productos }: Props) {
               : "bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)]"
           }`}
         >
-          {opt === "todas" ? "Todas" : `Top ${opt}`}
+          {`Top ${opt}`}
         </button>
       ))}
     </div>

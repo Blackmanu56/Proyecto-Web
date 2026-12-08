@@ -175,8 +175,9 @@ async function deleteObjectFromR2(key: string): Promise<boolean> {
 export async function uploadCatalogImage(
   fileOrBuffer: File | Buffer,
   folder: CatalogFolder,
-  _originalFilename?: string
+  originalFilename?: string
 ): Promise<UploadCatalogResult> {
+  void originalFilename;
   if (folder !== "productos" && folder !== "combos") {
     return {
       success: false,

@@ -204,4 +204,22 @@ describe("ProductosTable purchase payment input", () => {
     // 1 in SolicitarReposicionModal
     expect(modal.match(/<PaymentDistribution/g)).toHaveLength(1);
   });
+
+  it("loads only active providers and keeps inline creation local to the product form", () => {
+    const currentDir = dirname(fileURLToPath(import.meta.url));
+    const source = readFileSync(
+      resolve(currentDir, "../../components/tables/ProductosTable.tsx"),
+      "utf8"
+    );
+    const page = readFileSync(
+      resolve(currentDir, "../../app/productos/page.tsx"),
+      "utf8"
+    );
+
+    expect(page).toContain("getProveedoresActivos");
+    expect(source).toMatch(
+      /providerOptions\.filter\(\(provider\) => editingProduct \|\| provider\.activo !== false\)\.map\([\s\S]*?\)/
+    );
+    expect(source).toContain("setSelectedProviderId(String(result.proveedor.id))");
+  });
 });

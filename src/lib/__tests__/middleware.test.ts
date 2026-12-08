@@ -214,6 +214,14 @@ describe("middleware — /solicitudes (reposición)", () => {
     expect(res.headers.get("location")).toBeNull();
   });
 
+  it("permite acceso a ENCARGADO_VENTAS aunque el JWT no incluya permisos", async () => {
+    vi.useFakeTimers();
+    const token = await signTestToken({ userId: 2, username: "ventas", role: "ENCARGADO_VENTAS" });
+    const res = await middleware(makeRequest("/solicitudes", token));
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   it("redirige a /login si no está autenticado", async () => {
     const res = await middleware(makeRequest("/solicitudes"));
     expect(res.status).toBe(307);

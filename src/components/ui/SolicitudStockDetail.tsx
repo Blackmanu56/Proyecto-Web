@@ -106,10 +106,10 @@ export default function SolicitudStockDetail({
 
   useEffect(() => {
     if (solicitud.producto.precioCompra !== undefined) {
-      setPrecioCompraActual(solicitud.producto.precioCompra);
+      queueMicrotask(() => setPrecioCompraActual(solicitud.producto.precioCompra!));
     }
     if (solicitud.producto.precioVenta !== undefined) {
-      setPrecioVentaActual(solicitud.producto.precioVenta);
+      queueMicrotask(() => setPrecioVentaActual(solicitud.producto.precioVenta!));
     }
   }, [solicitud.producto.precioCompra, solicitud.producto.precioVenta]);
 

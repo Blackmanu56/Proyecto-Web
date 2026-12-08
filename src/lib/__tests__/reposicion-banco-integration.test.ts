@@ -61,7 +61,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/upload", () => ({ saveFile: vi.fn(), deleteFile: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { createProducto, updateProducto } from "../../actions/productos";
+import { createProducto } from "../../actions/productos";
 import { PRODUCT_PURCHASE_PAYMENT_METHOD_LABELS } from "../../lib/product-purchase-payments";
 
 /* ── Constants ──────────────────────────────────────────────────────────────── */

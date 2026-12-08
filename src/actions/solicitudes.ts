@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth.server";
+import { requirePermission } from "@/lib/auth-permissions";
+import { getAllowedSolicitudTypes, SOLICITUD_TYPES } from "@/lib/solicitudes-visibility";
 
 /* ────────────────────── Types ────────────────────── */
 
@@ -23,10 +25,22 @@ export interface SolicitudUnificada {
   precioCompraNuevo?: number | null;
   precioVentaActual?: number | null;
   precioVentaNuevo?: number | null;
+  estadoActual?: string;
+  estadoSolicitado?: string;
+  nombreActual?: string | null;
+  nombrePropuesto?: string | null;
+  marcaActual?: string | null;
+  marcaPropuesta?: string | null;
+  categoriaActual?: string | null;
+  categoriaPropuesta?: string | null;
+  proveedorActual?: string | null;
+  proveedorPropuesto?: string | null;
+  stockMinimoActual?: number | null;
+  stockMinimoPropuesto?: number | null;
   observacionResolucion?: string | null;
   aprobadorNombre?: string | null;
   fechaResolucion?: Date | string | null;
-  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio";
+  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio" | "solicitud_estado_producto" | "solicitud_edicion_producto";
   producto?: {
     id: number;
     nombre: string;
@@ -44,33 +58,23 @@ export interface SolicitudUnificada {
 
 /* ────────────────────── Fetch ────────────────────── */
 
-export async function getSolicitudesUnificadas(
-  overrideRole?: string,
-  overrideUserId?: number
-): Promise<{
+export async function getSolicitudesUnificadas(): Promise<{
   data?: SolicitudUnificada[];
   error?: string;
   userRole?: string;
 }> {
   try {
-    let role = overrideRole;
-    let userId = overrideUserId;
-
-    if (!role || userId === undefined) {
-      const session = await getSession();
-      if (!session) {
-        return { error: "No autenticado." };
-      }
-      role = session.role;
-      userId = session.userId;
-    }
-
+    const session = await requirePermission("solicitudes.ver");
+    const role = session.role;
+    const userId = session.userId;
     const isAdmin = role === "ADMINISTRADOR";
+    const allowedTypes = new Set(getAllowedSolicitudTypes(session));
+    const canSee = (type: string) => isAdmin || allowedTypes.has(type as never);
 
     const queries: Promise<SolicitudUnificada[]>[] = [];
 
     /* ── 1. Solicitudes Stock (Resta + Reposición de SolicitudStock) ── */
-    queries.push(
+    if (canSee(SOLICITUD_TYPES.STOCK_RESTA) || canSee(SOLICITUD_TYPES.REPOSICION)) queries.push(
       (async () => {
         const where = isAdmin ? {} : { solicitanteId: userId };
         const solicitudes = await prisma.solicitudStock.findMany({
@@ -98,10 +102,18 @@ export async function getSolicitudesUnificadas(
           orderBy: { createdAt: "desc" },
         });
 
-        return solicitudes.map((s) => ({
+        const tipoLabels: Record<string, string> = {
+          RESTA: SOLICITUD_TYPES.STOCK_RESTA,
+          REPOSICION: SOLICITUD_TYPES.REPOSICION,
+        };
+
+        return solicitudes.filter((s) => {
+          const tipo = tipoLabels[s.tipo];
+          return tipo !== undefined && canSee(tipo);
+        }).map((s) => ({
           id: s.id,
           origen: "PRODUCTOS" as const,
-          tipo: s.tipo === "RESTA" ? "Producto-Resta" : "Producto-Reposición",
+          tipo: tipoLabels[s.tipo],
           solicitanteId: s.solicitanteId,
           solicitanteNombre: s.solicitante.nombreCompleto,
           fecha: s.createdAt,
@@ -131,7 +143,7 @@ export async function getSolicitudesUnificadas(
     );
 
     /* ── 2. Solicitudes Reposición (de SolicitudReposicion) ── */
-    queries.push(
+    if (canSee(SOLICITUD_TYPES.REPOSICION)) queries.push(
       (async () => {
         const where = isAdmin ? {} : { solicitanteId: userId };
         const solicitudes = await prisma.solicitudReposicion.findMany({
@@ -165,7 +177,7 @@ export async function getSolicitudesUnificadas(
         return solicitudes.map((s) => ({
           id: s.id,
           origen: "PRODUCTOS" as const,
-          tipo: "Producto-Reposición",
+          tipo: SOLICITUD_TYPES.REPOSICION,
           solicitanteId: s.solicitanteId,
           solicitanteNombre: s.solicitante.nombreCompleto,
           fecha: s.createdAt,
@@ -195,7 +207,7 @@ export async function getSolicitudesUnificadas(
     );
 
     /* ── 3. Solicitudes Caja (de SolicitudCaja) ── */
-    queries.push(
+    if (canSee(SOLICITUD_TYPES.CAJA_APERTURA)) queries.push(
       (async () => {
         const where = isAdmin ? {} : { solicitanteId: userId };
         const solicitudes = await prisma.solicitudCaja.findMany({
@@ -209,18 +221,18 @@ export async function getSolicitudesUnificadas(
         });
 
         const tipoLabels: Record<string, string> = {
-          APERTURA: "Caja-Apertura",
-          CIERRE: "Caja-Cierre",
-          AJUSTE_EFECTIVO: "Caja-Ajuste efectivo",
-          AJUSTE_BANCO: "Caja-Ajuste banco",
-          EGRESO: "Caja-Egreso",
-          GASTO: "Caja-Egreso",
+          APERTURA: SOLICITUD_TYPES.CAJA_APERTURA,
+          CIERRE: SOLICITUD_TYPES.CAJA_CIERRE,
+          AJUSTE_EFECTIVO: SOLICITUD_TYPES.CAJA_AJUSTE_EFECTIVO,
+          AJUSTE_BANCO: SOLICITUD_TYPES.CAJA_AJUSTE_BANCO,
+          EGRESO: SOLICITUD_TYPES.CAJA_EGRESO,
+          GASTO: SOLICITUD_TYPES.CAJA_EGRESO,
         };
 
-        return solicitudes.map((s) => ({
+        return solicitudes.filter((s) => tipoLabels[s.tipo] !== undefined).map((s) => ({
           id: s.id,
           origen: "CAJA" as const,
-          tipo: tipoLabels[s.tipo] || `Caja-${s.tipo}`,
+          tipo: tipoLabels[s.tipo],
           solicitanteId: s.solicitanteId,
           solicitanteNombre: s.solicitante.nombreCompleto,
           fecha: s.fechaSolicitud,
@@ -238,7 +250,7 @@ export async function getSolicitudesUnificadas(
     );
 
     /* ── 4. Solicitudes Cambio de Precio (de SolicitudPrecio) ── */
-    queries.push(
+    if (canSee(SOLICITUD_TYPES.PRECIO)) queries.push(
       (async () => {
         const where = isAdmin ? {} : { solicitanteId: userId };
         const solicitudes = await prisma.solicitudPrecio.findMany({
@@ -272,7 +284,7 @@ export async function getSolicitudesUnificadas(
         return solicitudes.map((s) => ({
           id: s.id,
           origen: "PRODUCTOS" as const,
-          tipo: "Producto-Precio",
+          tipo: SOLICITUD_TYPES.PRECIO,
           solicitanteId: s.solicitanteId,
           solicitanteNombre: s.solicitante.nombreCompleto,
           fecha: s.fechaSolicitud,
@@ -306,6 +318,22 @@ export async function getSolicitudesUnificadas(
       })()
     );
 
+    if (canSee(SOLICITUD_TYPES.ESTADO_PRODUCTO)) queries.push((async () => {
+      const solicitudes = await prisma.solicitudEstadoProducto.findMany({
+        where: isAdmin ? {} : { solicitanteId: userId },
+        include: { producto: { select: { id: true, nombre: true, codigo: true, imagen: true, marca: true, precioCompra: true, precioVenta: true, cantidad: true, activo: true, categoria: { select: { id: true, nombre: true } }, proveedor: { select: { id: true, nombre: true } } } }, solicitante: { select: { id: true, nombreCompleto: true } }, aprobador: { select: { id: true, nombreCompleto: true } } },
+        orderBy: { fechaSolicitud: "desc" },
+      });
+      return solicitudes.map((s) => ({ id: s.id, origen: "PRODUCTOS" as const, tipo: SOLICITUD_TYPES.ESTADO_PRODUCTO, solicitanteId: s.solicitanteId, solicitanteNombre: s.solicitante.nombreCompleto, fecha: s.fechaSolicitud, estado: s.estado, estadoActual: s.estadoActual, estadoSolicitado: s.estadoSolicitado, detalle: `${s.estadoActual} → ${s.estadoSolicitado}: ${s.motivo}`, productoNombre: s.producto.nombre, motivo: s.motivo, observacionResolucion: s.observacionResolucion, aprobadorNombre: s.aprobador?.nombreCompleto ?? null, fechaResolucion: s.fechaResolucion, origenTabla: "solicitud_estado_producto" as const, producto: { ...s.producto, categoria: s.producto.categoria ?? undefined, proveedor: s.producto.proveedor ?? undefined } }));
+    })());
+    if (canSee(SOLICITUD_TYPES.EDICION_PRODUCTO)) queries.push((async () => {
+      const solicitudes = await prisma.solicitudEdicionProducto.findMany({
+        where: isAdmin ? {} : { solicitanteId: userId },
+        include: { producto: { select: { id: true, nombre: true, codigo: true, imagen: true, marca: true, precioCompra: true, precioVenta: true, cantidad: true, activo: true, categoria: { select: { id: true, nombre: true } }, proveedor: { select: { id: true, nombre: true } } } }, solicitante: { select: { id: true, nombreCompleto: true } }, aprobador: { select: { id: true, nombreCompleto: true } }, categoriaPropuesta: { select: { id: true, nombre: true } }, proveedorPropuesto: { select: { id: true, nombre: true } } },
+        orderBy: { fechaSolicitud: "desc" },
+      });
+      return solicitudes.map((s) => ({ id: s.id, origen: "PRODUCTOS" as const, tipo: SOLICITUD_TYPES.EDICION_PRODUCTO, solicitanteId: s.solicitanteId, solicitanteNombre: s.solicitante.nombreCompleto, fecha: s.fechaSolicitud, estado: s.estado, detalle: s.motivo, productoNombre: s.producto.nombre, motivo: s.motivo, nombreActual: s.nombreActual, nombrePropuesto: s.nombrePropuesto, marcaActual: s.marcaActual, marcaPropuesta: s.marcaPropuesta, categoriaActual: s.categoriaActualNombre, categoriaPropuesta: s.categoriaPropuesta.nombre, proveedorActual: s.proveedorActualNombre, proveedorPropuesto: s.proveedorPropuesto.nombre, stockMinimoActual: s.stockMinimoActual, stockMinimoPropuesto: s.stockMinimoPropuesto, observacionResolucion: s.observacionResolucion, aprobadorNombre: s.aprobador?.nombreCompleto ?? null, fechaResolucion: s.fechaResolucion, origenTabla: "solicitud_edicion_producto" as const, producto: { ...s.producto, categoria: s.producto.categoria ?? undefined, proveedor: s.producto.proveedor ?? undefined } }));
+    })());
     const results = await Promise.all(queries);
     const all = results.flat();
 
@@ -352,7 +380,7 @@ import { revalidatePath } from "next/cache";
 
 export async function aprobarSolicitudUnificada(
   id: number,
-  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio",
+  origenTabla?: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio" | "solicitud_estado_producto" | "solicitud_edicion_producto",
   formaPago?: "EFECTIVO" | "BANCO" | "EFECTIVO_CAJA" | "TRANSFERENCIA_BANCARIA"
 ) {
   try {
@@ -377,6 +405,14 @@ export async function aprobarSolicitudUnificada(
       revalidatePath("/solicitudes");
       return res;
     }
+    if (origenTabla === "solicitud_estado_producto") {
+      const { aprobarSolicitudEstadoProducto } = await import("./solicitudes-estado-producto");
+      return aprobarSolicitudEstadoProducto(id);
+    }
+    if (origenTabla === "solicitud_edicion_producto") {
+      const { aprobarSolicitudEdicionProducto } = await import("./solicitudes-edicion-producto");
+      return aprobarSolicitudEdicionProducto(id);
+    }
     return { error: "Tipo de solicitud no especificado." };
   } catch (error: unknown) {
     console.error("Error en aprobarSolicitudUnificada:", error);
@@ -391,32 +427,41 @@ export async function aprobarSolicitudUnificada(
 
 export async function rechazarSolicitudUnificada(
   id: number,
-  origenTabla: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio",
-  motivo: string
+  origenTabla: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio" | "solicitud_estado_producto" | "solicitud_edicion_producto",
+  motivo?: string
 ) {
   try {
-    if (!motivo || motivo.trim().length === 0) {
+    const motivoNormalizado = motivo?.trim() ?? "";
+    if (!motivoNormalizado) {
       return { error: "El motivo de rechazo es obligatorio." };
     }
     if (origenTabla === "solicitud_stock") {
-      const res = await rechazarSolicitudStock(id, motivo);
+      const res = await rechazarSolicitudStock(id, motivoNormalizado);
       revalidatePath("/solicitudes");
       return res;
     }
     if (origenTabla === "solicitud_reposicion") {
-      const res = await rechazarReposicion(id, motivo);
+      const res = await rechazarReposicion(id, motivoNormalizado);
       revalidatePath("/solicitudes");
       return res;
     }
     if (origenTabla === "solicitud_caja") {
-      const res = await rechazarSolicitudCaja(id, motivo);
+      const res = await rechazarSolicitudCaja(id, motivoNormalizado);
       revalidatePath("/solicitudes");
       return res;
     }
     if (origenTabla === "solicitud_precio") {
-      const res = await rechazarSolicitudPrecio(id, motivo);
+      const res = await rechazarSolicitudPrecio(id, motivoNormalizado);
       revalidatePath("/solicitudes");
       return res;
+    }
+    if (origenTabla === "solicitud_estado_producto") {
+      const { rechazarSolicitudEstadoProducto } = await import("./solicitudes-estado-producto");
+      return rechazarSolicitudEstadoProducto(id, motivoNormalizado);
+    }
+    if (origenTabla === "solicitud_edicion_producto") {
+      const { rechazarSolicitudEdicionProducto } = await import("./solicitudes-edicion-producto");
+      return rechazarSolicitudEdicionProducto(id, motivoNormalizado || undefined);
     }
     return { error: "Tipo de solicitud no especificado." };
   } catch (error: unknown) {
@@ -432,25 +477,64 @@ export async function rechazarSolicitudUnificada(
 
 export async function cancelarSolicitudUnificada(
   id: number,
-  origenTabla: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio",
+  origenTabla: "solicitud_stock" | "solicitud_reposicion" | "solicitud_caja" | "solicitud_precio" | "solicitud_estado_producto" | "solicitud_edicion_producto",
   motivo?: string
 ) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return { error: "No autenticado." };
-    }
+    const session = await requirePermission("solicitudes.ver", await getSession());
+    const allowedTypes = new Set(getAllowedSolicitudTypes(session));
+    const canCancelType = (type: string) =>
+      session.role === "ADMINISTRADOR" || allowedTypes.has(type as (typeof SOLICITUD_TYPES)[keyof typeof SOLICITUD_TYPES]);
 
     if (origenTabla === "solicitud_stock") {
+      const solicitud = await prisma.solicitudStock.findUnique({
+        where: { id },
+        select: { tipo: true },
+      });
+      if (!solicitud) return { error: "Solicitud no encontrada." };
+      const tipo = solicitud.tipo === "RESTA"
+        ? SOLICITUD_TYPES.STOCK_RESTA
+        : solicitud.tipo === "REPOSICION"
+          ? SOLICITUD_TYPES.REPOSICION
+          : undefined;
+      if (!tipo || !canCancelType(tipo)) {
+        return { error: "No tiene permisos para cancelar esta solicitud." };
+      }
       const res = await cancelarSolicitudStock(id, motivo);
-      revalidatePath("/solicitudes");
+      if (res.success) revalidatePath("/solicitudes");
       return res;
     }
 
     if (origenTabla === "solicitud_precio") {
+      const solicitud = await prisma.solicitudPrecio.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!solicitud) return { error: "Solicitud no encontrada." };
+      if (!canCancelType(SOLICITUD_TYPES.PRECIO)) {
+        return { error: "No tiene permisos para cancelar esta solicitud." };
+      }
       const res = await cancelarSolicitudPrecio(id);
-      revalidatePath("/solicitudes");
+      if (res.success) revalidatePath("/solicitudes");
       return res;
+    }
+
+    if (origenTabla === "solicitud_estado_producto") {
+      if (!canCancelType(SOLICITUD_TYPES.ESTADO_PRODUCTO)) return { error: "No tiene permisos para cancelar esta solicitud." };
+      const solicitud = await prisma.solicitudEstadoProducto.findUnique({ where: { id } });
+      if (!solicitud) return { error: "Solicitud no encontrada." };
+      if (session.role !== "ADMINISTRADOR" && solicitud.solicitanteId !== session.userId) return { error: "No tiene permisos para cancelar esta solicitud." };
+      const updated = await prisma.solicitudEstadoProducto.updateMany({ where: { id, estado: "PENDIENTE" }, data: { estado: "CANCELADA", aprobadorId: session.userId, observacionResolucion: motivo ?? "Cancelada por el solicitante", fechaResolucion: new Date() } });
+      if (!updated.count) return { error: "La solicitud ya fue resuelta o modificada concurrentemente." };
+      revalidatePath("/solicitudes");
+      return { success: true };
+    }
+    if (origenTabla === "solicitud_edicion_producto") {
+      const solicitud = await prisma.solicitudEdicionProducto.findUnique({ where: { id } });
+      if (!solicitud) return { error: "Solicitud no encontrada." };
+      if (!canCancelType(SOLICITUD_TYPES.EDICION_PRODUCTO) || (session.role !== "ADMINISTRADOR" && solicitud.solicitanteId !== session.userId)) return { error: "No tiene permisos para cancelar esta solicitud." };
+      const { cancelarSolicitudEdicionProducto } = await import("./solicitudes-edicion-producto");
+      return cancelarSolicitudEdicionProducto(id, motivo);
     }
 
     if (origenTabla === "solicitud_reposicion") {
@@ -458,20 +542,26 @@ export async function cancelarSolicitudUnificada(
         where: { id },
       });
       if (!solicitud) return { error: "Solicitud no encontrada." };
-      if (solicitud.solicitanteId !== session.userId) {
+      if (!canCancelType(SOLICITUD_TYPES.REPOSICION)) {
+        return { error: "No tiene permisos para cancelar esta solicitud." };
+      }
+      if (session.role !== "ADMINISTRADOR" && solicitud.solicitanteId !== session.userId) {
         return { error: "No tiene permisos para cancelar esta solicitud." };
       }
       if (solicitud.estado !== "PENDIENTE") {
         return { error: "Solo se pueden cancelar solicitudes pendientes." };
       }
-      await prisma.solicitudReposicion.update({
-        where: { id },
+      const actualizada = await prisma.solicitudReposicion.updateMany({
+        where: { id, estado: "PENDIENTE" },
         data: {
           estado: "CANCELADA",
           respuesta: motivo ?? "Cancelada por el solicitante",
           resueltoEn: new Date(),
         },
       });
+      if (actualizada.count === 0) {
+        return { error: "La solicitud ya fue resuelta o modificada concurrentemente." };
+      }
       revalidatePath("/solicitudes");
       revalidatePath("/pedidos");
       return { success: true };
@@ -482,20 +572,34 @@ export async function cancelarSolicitudUnificada(
         where: { id },
       });
       if (!solicitud) return { error: "Solicitud no encontrada." };
-      if (solicitud.solicitanteId !== session.userId) {
+      const tipo = {
+        APERTURA: SOLICITUD_TYPES.CAJA_APERTURA,
+        CIERRE: SOLICITUD_TYPES.CAJA_CIERRE,
+        AJUSTE_EFECTIVO: SOLICITUD_TYPES.CAJA_AJUSTE_EFECTIVO,
+        AJUSTE_BANCO: SOLICITUD_TYPES.CAJA_AJUSTE_BANCO,
+        EGRESO: SOLICITUD_TYPES.CAJA_EGRESO,
+        GASTO: SOLICITUD_TYPES.CAJA_EGRESO,
+      }[solicitud.tipo as "APERTURA" | "CIERRE" | "AJUSTE_EFECTIVO" | "AJUSTE_BANCO" | "EGRESO" | "GASTO"];
+      if (!tipo || !canCancelType(tipo)) {
+        return { error: "No tiene permisos para cancelar esta solicitud." };
+      }
+      if (session.role !== "ADMINISTRADOR" && solicitud.solicitanteId !== session.userId) {
         return { error: "No tiene permisos para cancelar esta solicitud." };
       }
       if (solicitud.estado !== "PENDIENTE") {
         return { error: "Solo se pueden cancelar solicitudes pendientes." };
       }
-      await prisma.solicitudCaja.update({
-        where: { id },
+      const actualizada = await prisma.solicitudCaja.updateMany({
+        where: { id, estado: "PENDIENTE" },
         data: {
           estado: "CANCELADA",
           motivoRechazo: motivo ?? "Cancelada por el solicitante",
           fechaResolucion: new Date(),
         },
       });
+      if (actualizada.count === 0) {
+        return { error: "La solicitud ya fue resuelta o modificada concurrentemente." };
+      }
       revalidatePath("/solicitudes");
       revalidatePath("/caja");
       return { success: true };

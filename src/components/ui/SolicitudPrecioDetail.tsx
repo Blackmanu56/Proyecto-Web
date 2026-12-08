@@ -426,7 +426,7 @@ export default function SolicitudPrecioDetail({
             Motivo del cambio
           </label>
           <div className="p-3 rounded-xl bg-[#161922] border border-[#232734] text-xs text-gray-200 leading-relaxed italic">
-            "{solicitud.motivo || solicitud.detalle || "Sin motivo especificado"}"
+            &quot;{solicitud.motivo || solicitud.detalle || "Sin motivo especificado"}&quot;
           </div>
         </div>
 

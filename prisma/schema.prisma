@@ -128,6 +128,10 @@ model Usuario {
   solicitudesCajaResueltas  SolicitudCaja[]           @relation("solicitudesCajaAprobador")
   solicitudesPrecioCreadas  SolicitudPrecio[]         @relation("SolicitudPrecioSolicitante")
   solicitudesPrecioResueltas SolicitudPrecio[]        @relation("SolicitudPrecioAprobador")
+  solicitudesEstadoCreadas  SolicitudEstadoProducto[] @relation("SolicitudEstadoProductoSolicitante")
+  solicitudesEstadoResueltas SolicitudEstadoProducto[] @relation("SolicitudEstadoProductoAprobador")
+  solicitudesEdicionCreadas SolicitudEdicionProducto[] @relation("SolicitudEdicionProductoSolicitante")
+  solicitudesEdicionResueltas SolicitudEdicionProducto[] @relation("SolicitudEdicionProductoAprobador")
   notificaciones            Notificacion[]
   preferenciasNotificacion  PreferenciaNotificacion[]
   ajustesPrecio             AjustePrecio[]
@@ -174,6 +178,7 @@ model Proveedor {
   creadoEn              DateTime              @default(now()) @map("creado_en")
   compras               Compra[]
   productos             Producto[]
+  solicitudesEdicionProveedor SolicitudEdicionProducto[] @relation("SolicitudEdicionProveedorPropuesto")
   solicitudesReposicion SolicitudReposicion[]
 
   @@map("proveedores")
@@ -184,6 +189,7 @@ model Categoria {
   nombre    String     @unique
   activo    Boolean    @default(true)
   productos Producto[]
+  solicitudesEdicionCategoria SolicitudEdicionProducto[] @relation("SolicitudEdicionCategoriaPropuesta")
 
   @@map("categorias")
 }
@@ -213,6 +219,8 @@ model Producto {
   solicitudesReposicion SolicitudReposicion[]
   solicitudesStock      SolicitudStock[]
   solicitudesPrecio     SolicitudPrecio[]
+  solicitudesEstado     SolicitudEstadoProducto[]
+  solicitudesEdicion    SolicitudEdicionProducto[]
   notificaciones        Notificacion[]
   ajustesPrecioDetalle  AjustePrecioDetalle[]
   ecommerce             ProductoEcommerce?
@@ -437,6 +445,70 @@ model SolicitudPrecio {
   @@map("solicitudes_precio")
 }
 
+model SolicitudEstadoProducto {
+  id                    Int             @id @default(autoincrement())
+  productoId            Int             @map("producto_id")
+  solicitanteId         Int             @map("solicitante_id")
+  aprobadorId           Int?            @map("aprobador_id")
+  estadoActual          EstadoProducto  @map("estado_actual")
+  estadoSolicitado      EstadoProducto  @map("estado_solicitado")
+  motivo                String
+  estado                EstadoSolicitud @default(PENDIENTE)
+  observacionResolucion String?         @map("observacion_resolucion")
+  fechaSolicitud        DateTime        @default(now()) @map("fecha_solicitud")
+  fechaResolucion       DateTime?       @map("fecha_resolucion")
+
+  producto    Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  solicitante Usuario  @relation("SolicitudEstadoProductoSolicitante", fields: [solicitanteId], references: [id], onDelete: Restrict)
+  aprobador   Usuario? @relation("SolicitudEstadoProductoAprobador", fields: [aprobadorId], references: [id], onDelete: SetNull)
+  notificaciones Notificacion[]
+
+  @@index([productoId])
+  // The pending-only unique index is defined in the PostgreSQL migration.
+  @@index([solicitanteId])
+  @@index([estado])
+  @@index([fechaSolicitud])
+  @@map("solicitudes_estado_producto")
+}
+
+model SolicitudEdicionProducto {
+  id                    Int             @id @default(autoincrement())
+  productoId            Int             @map("producto_id")
+  solicitanteId         Int             @map("solicitante_id")
+  aprobadorId           Int?            @map("aprobador_id")
+  nombrePropuesto       String          @map("nombre_propuesto")
+  marcaPropuesta        String?         @map("marca_propuesta")
+  categoriaIdPropuesta  Int             @map("categoria_id_propuesta")
+  proveedorIdPropuesto  Int             @map("proveedor_id_propuesto")
+  stockMinimoPropuesto  Int             @map("stock_minimo_propuesto")
+  nombreActual          String          @map("nombre_actual")
+  marcaActual           String?         @map("marca_actual")
+  categoriaIdActual     Int             @map("categoria_id_actual")
+  categoriaActualNombre String          @map("categoria_actual_nombre")
+  proveedorIdActual     Int             @map("proveedor_id_actual")
+  proveedorActualNombre String          @map("proveedor_actual_nombre")
+  stockMinimoActual     Int             @map("stock_minimo_actual")
+  motivo                String
+  estado                EstadoSolicitud @default(PENDIENTE)
+  observacionResolucion String?         @map("observacion_resolucion")
+  fechaSolicitud        DateTime        @default(now()) @map("fecha_solicitud")
+  fechaResolucion       DateTime?       @map("fecha_resolucion")
+
+  producto           Producto  @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  solicitante        Usuario   @relation("SolicitudEdicionProductoSolicitante", fields: [solicitanteId], references: [id], onDelete: Restrict)
+  aprobador          Usuario?  @relation("SolicitudEdicionProductoAprobador", fields: [aprobadorId], references: [id], onDelete: SetNull)
+  categoriaPropuesta Categoria  @relation("SolicitudEdicionCategoriaPropuesta", fields: [categoriaIdPropuesta], references: [id], onDelete: Restrict)
+  proveedorPropuesto Proveedor @relation("SolicitudEdicionProveedorPropuesto", fields: [proveedorIdPropuesto], references: [id], onDelete: Restrict)
+  notificaciones     Notificacion[]
+
+  @@index([productoId])
+  @@index([solicitanteId])
+  @@index([estado])
+  @@index([fechaSolicitud])
+  // The pending-only unique index is defined in the PostgreSQL migration.
+  @@map("solicitudes_edicion_producto")
+}
+
 model Notificacion {
   id                    Int              @id @default(autoincrement())
   usuarioId             Int
@@ -447,6 +519,8 @@ model Notificacion {
   solicitudReposicionId Int?
   solicitudCajaId       Int?             @map("solicitud_caja_id")
   solicitudPrecioId     Int?             @map("solicitud_precio_id")
+  solicitudEstadoProductoId Int?         @map("solicitud_estado_producto_id")
+  solicitudEdicionProductoId Int?        @map("solicitud_edicion_producto_id")
   cajaId                Int?             @map("caja_id")
   productoId            Int?
   entidad               String? // "solicitud_stock" | "reposicion" | "stock" | "venta" | "caja" | "solicitud_caja" | "solicitud_precio"
@@ -459,6 +533,8 @@ model Notificacion {
   solicitudReposicion SolicitudReposicion? @relation(fields: [solicitudReposicionId], references: [id], onDelete: SetNull)
   solicitudCaja       SolicitudCaja?       @relation(fields: [solicitudCajaId], references: [id], onDelete: SetNull)
   solicitudPrecio     SolicitudPrecio?     @relation(fields: [solicitudPrecioId], references: [id], onDelete: SetNull)
+  solicitudEstadoProducto SolicitudEstadoProducto? @relation(fields: [solicitudEstadoProductoId], references: [id], onDelete: SetNull)
+  solicitudEdicionProducto SolicitudEdicionProducto? @relation(fields: [solicitudEdicionProductoId], references: [id], onDelete: SetNull)
   caja                Caja?                @relation(fields: [cajaId], references: [id], onDelete: SetNull)
   producto            Producto?            @relation(fields: [productoId], references: [id], onDelete: SetNull)
 

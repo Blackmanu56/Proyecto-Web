@@ -4,7 +4,9 @@ const mocks = vi.hoisted(() => {
   const tx = {
     solicitudStock: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     producto: {
       findUnique: vi.fn(),
@@ -54,6 +56,23 @@ const mocks = vi.hoisted(() => {
     solicitudStock: {
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      count: vi.fn(),
+      findMany: vi.fn(),
+    },
+    producto: {
+      findUnique: vi.fn(),
+    },
+    rol: {
+      findMany: vi.fn(),
+    },
+    usuario: {
+      findMany: vi.fn(),
+    },
+    notificacion: {
+      create: vi.fn(),
+      createMany: vi.fn(),
     },
   };
 });
@@ -70,6 +89,10 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     $transaction: mocks.transaction,
     solicitudStock: mocks.solicitudStock,
+    producto: mocks.producto,
+    rol: mocks.rol,
+    usuario: mocks.usuario,
+    notificacion: mocks.notificacion,
     preferenciaNotificacion: mocks.preferenciaNotificacion,
   },
 }));
@@ -88,7 +111,10 @@ vi.mock("@/lib/stock-notifications", () => ({
 
 import {
   cancelarSolicitudStock,
+  crearSolicitudStock,
   aprobarSolicitudStock,
+  rechazarSolicitudStock,
+  getSolicitudesStock,
 } from "../../actions/solicitudes-stock";
 
 // ─── Sessions ──────────────────────────────────────────────────────────────
@@ -96,7 +122,7 @@ import {
 const ownerSession = {
   userId: 1,
   username: "encargado",
-  role: "ENCARGADO",
+  role: "ENCARGADO_STOCK",
   permissions: ["productos.solicitar_stock"],
 };
 
@@ -146,6 +172,19 @@ function setupMocks(solicitud: Record<string, unknown> | null = solicitudPendien
   // Direct prisma model mocks (for cancelarSolicitudStock — no $transaction)
   mocks.solicitudStock.findUnique.mockResolvedValue(solicitud);
   mocks.solicitudStock.update.mockResolvedValue({ id: 100 });
+  mocks.solicitudStock.updateMany.mockResolvedValue({ count: 1 });
+  mocks.solicitudStock.create.mockResolvedValue({ id: 100 });
+  mocks.solicitudStock.count.mockResolvedValue(0);
+  mocks.producto.findUnique.mockResolvedValue({
+    id: 10,
+    nombre: "Kit transmision",
+    cantidad: 10,
+    activo: true,
+  });
+  mocks.rol.findMany.mockResolvedValue([]);
+  mocks.usuario.findMany.mockResolvedValue([]);
+  mocks.notificacion.create.mockResolvedValue({ id: 1 });
+  mocks.notificacion.createMany.mockResolvedValue({ count: 0 });
   // Transaction client mocks (for aprobarSolicitudStock — inside $transaction)
   mocks.tx.solicitudStock.findUnique.mockResolvedValue(solicitud);
   mocks.tx.solicitudStock.update.mockResolvedValue({ id: 100 });
@@ -196,20 +235,50 @@ afterEach(() => {
 // ─── cancelarSolicitudStock ────────────────────────────────────────────────
 
 describe("cancelarSolicitudStock", () => {
-  it("requires productos.solicitar_stock permission", async () => {
-    await cancelarSolicitudStock(100);
+  it("requires an authenticated session", async () => {
+    mocks.getSession.mockResolvedValue(null);
 
-    expect(mocks.requirePermission).toHaveBeenCalledWith(
-      "productos.solicitar_stock"
-    );
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result.error).toBe("No autenticado.");
+    expect(mocks.solicitudStock.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("allows a legacy stock-rest permission to cancel its own pending solicitud", async () => {
+    mocks.getSession.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.restar_stock"],
+    });
+
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result.success).toBe(true);
+  });
+
+  it("rejects a stock-rest request for a user allowed only to replenish", async () => {
+    mocks.getSession.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.reponer"],
+      role: "ENCARGADO_VENTAS",
+    });
+    mocks.requirePermission.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.reponer"],
+      role: "ENCARGADO_VENTAS",
+    });
+
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result.error).toBe("No tiene permisos para cancelar esta solicitud.");
+    expect(mocks.solicitudStock.update).not.toHaveBeenCalled();
   });
 
   it("allows owner to cancel own pending solicitud", async () => {
     const result = await cancelarSolicitudStock(100);
 
     expect(result.success).toBe(true);
-    expect(mocks.solicitudStock.update).toHaveBeenCalledWith({
-      where: { id: 100 },
+    expect(mocks.solicitudStock.updateMany).toHaveBeenCalledWith({
+      where: { id: 100, estado: "PENDIENTE" },
       data: {
         estado: "CANCELADA",
         resueltoPorId: 1,
@@ -223,8 +292,8 @@ describe("cancelarSolicitudStock", () => {
     const result = await cancelarSolicitudStock(100, "Ya no lo necesito");
 
     expect(result.success).toBe(true);
-    expect(mocks.solicitudStock.update).toHaveBeenCalledWith({
-      where: { id: 100 },
+    expect(mocks.solicitudStock.updateMany).toHaveBeenCalledWith({
+      where: { id: 100, estado: "PENDIENTE" },
       data: expect.objectContaining({
         observacionResolucion: "Ya no lo necesito",
       }),
@@ -240,6 +309,23 @@ describe("cancelarSolicitudStock", () => {
       "No tiene permisos para cancelar esta solicitud."
     );
     expect(mocks.solicitudStock.update).not.toHaveBeenCalled();
+  });
+
+  it("allows an administrator to cancel another user's pending solicitud", async () => {
+    setupMocks(solicitudPendiente({ solicitanteId: 99 }));
+    mocks.getSession.mockResolvedValue(adminSession);
+    mocks.requirePermission.mockResolvedValue(adminSession);
+
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result.success).toBe(true);
+    expect(mocks.solicitudStock.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 100, estado: "PENDIENTE" },
+      data: expect.objectContaining({
+        estado: "CANCELADA",
+        resueltoPorId: adminSession.userId,
+      }),
+    }));
   });
 
   it("rejects cancellation of a non-PENDIENTE solicitud", async () => {
@@ -306,17 +392,146 @@ describe("cancelarSolicitudStock", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/productos");
   });
 
-  it("rejects for users without permission", async () => {
-    mocks.requirePermission.mockRejectedValueOnce(
-      new Error("No tiene permisos para realizar esta accion.")
-    );
+  it("rejects for users without an allowed request type", async () => {
+    mocks.getSession.mockResolvedValue({
+      ...ownerSession,
+      permissions: [],
+    });
+    mocks.requirePermission.mockRejectedValue(new Error("No tiene permisos para realizar esta acción."));
 
     const result = await cancelarSolicitudStock(100);
 
     expect(result.error).toBe(
-      "No tiene permisos para realizar esta accion."
+      "No tiene permisos para cancelar esta solicitud."
     );
+    expect(mocks.solicitudStock.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a concurrent state change without revalidating", async () => {
+    mocks.solicitudStock.updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result).toEqual({ error: "La solicitud ya fue resuelta o modificada concurrentemente." });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the fresh database authorization no longer grants cancellation", async () => {
+    mocks.getSession.mockResolvedValue({
+      ...adminSession,
+      permissions: ["productos.aprobar_solicitud_stock"],
+    });
+    mocks.requirePermission.mockRejectedValue(new Error("No tiene permisos para realizar esta acción."));
+
+    const result = await cancelarSolicitudStock(100);
+
+    expect(result.error).toBe("No tiene permisos para cancelar esta solicitud.");
+    expect(mocks.requirePermission).toHaveBeenCalled();
+    expect(mocks.solicitudStock.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("rechazarSolicitudStock", () => {
+  it("rejects non-admins even with approval permission", async () => {
+    mocks.requirePermission.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.aprobar_solicitud_stock"],
+    });
+
+    const result = await rechazarSolicitudStock(100, "No corresponde");
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects unknown types before mutation or notification", async () => {
+    const solicitud = solicitudPendiente({ tipo: "FUTURO" });
+    mocks.tx.solicitudStock.findUnique.mockResolvedValue(solicitud);
+    mocks.requirePermission.mockResolvedValue(adminSession);
+
+    const result = await rechazarSolicitudStock(100, "Tipo inválido");
+
+    expect(result.error).toBe("Tipo de solicitud de stock no válido: FUTURO.");
     expect(mocks.tx.solicitudStock.update).not.toHaveBeenCalled();
+    expect(mocks.tx.notificacion.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("crearSolicitudStock", () => {
+  it.each(["RESTA", "REPOSICION"] as const)(
+    "allows ENCARGADO_STOCK to create %s requests",
+    async (tipo) => {
+      const result = await crearSolicitudStock(tipo, 10, 2, "Reposición solicitada");
+
+      expect(result.success).toBe(true);
+      expect(mocks.solicitudStock.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ tipo, productoId: 10, cantidad: 2 }),
+      });
+    }
+  );
+
+  it("rejects ENCARGADO_VENTAS without creating a product request", async () => {
+    const salesSession = {
+      ...ownerSession,
+      role: "ENCARGADO_VENTAS",
+      permissions: ["productos.solicitar_stock"],
+    };
+    mocks.requirePermission.mockResolvedValue(salesSession);
+
+    const result = await crearSolicitudStock("RESTA", 10, 2, "No corresponde");
+
+    expect(result.error).toBe("Este rol no puede crear solicitudes de productos.");
+    expect(mocks.solicitudStock.create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["RESTA", "REPOSICION"],
+    ["REPOSICION", "RESTA"],
+  ] as const)("does not let a role authorized only for %s create %s", async (authorizedType, requestedType) => {
+    mocks.requirePermission.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.solicitar_stock", authorizedType === "RESTA" ? "productos.restar_stock" : "productos.reponer"],
+    });
+
+    const result = await crearSolicitudStock(requestedType, 10, 2, "No corresponde");
+
+    expect(result.error).toBe("Este rol no puede crear solicitudes de ese tipo.");
+    expect(mocks.solicitudStock.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("getSolicitudesStock visibility", () => {
+  it("restricts non-admin queries to the exact authorized stock type", async () => {
+    const restOnlySession = {
+      ...ownerSession,
+      permissions: ["productos.solicitar_stock", "productos.restar_stock"],
+    };
+    mocks.getSession.mockResolvedValue(restOnlySession);
+    mocks.requirePermission.mockResolvedValue(restOnlySession);
+    mocks.solicitudStock.findMany.mockResolvedValue([]);
+    mocks.solicitudStock.count.mockResolvedValue(0);
+
+    await getSolicitudesStock();
+
+    expect(mocks.solicitudStock.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tipo: { in: ["RESTA"] }, solicitanteId: 1 }) })
+    );
+    expect(mocks.solicitudStock.count).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tipo: { in: ["RESTA"] }, solicitanteId: 1 }) })
+    );
+  });
+
+  it("allows administrators to query both stock request types", async () => {
+    mocks.getSession.mockResolvedValue(adminSession);
+    mocks.requirePermission.mockResolvedValue(adminSession);
+    mocks.solicitudStock.findMany.mockResolvedValue([]);
+    mocks.solicitudStock.count.mockResolvedValue(0);
+
+    await getSolicitudesStock();
+
+    expect(mocks.solicitudStock.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tipo: { in: ["RESTA", "REPOSICION"] } }) })
+    );
   });
 });
 
@@ -353,6 +568,18 @@ describe("aprobarSolicitudStock", () => {
       where: { id: 10, cantidad: { gte: 5 } },
       data: { cantidad: { decrement: 5 } },
     });
+  });
+
+  it("rejects unknown solicitud types before changing stock", async () => {
+    setupMocks(solicitudPendiente({ tipo: "FUTURO" }));
+    mocks.requirePermission.mockResolvedValue(adminSession);
+
+    const result = await aprobarSolicitudStock(100);
+
+    expect(result.error).toBe("Tipo de solicitud de stock no válido: FUTURO.");
+    expect(mocks.tx.producto.updateMany).not.toHaveBeenCalled();
+    expect(mocks.tx.producto.update).not.toHaveBeenCalled();
+    expect(mocks.tx.solicitudStock.update).not.toHaveBeenCalled();
   });
 
   it("approves REPOSICION solicitud and increments stock", async () => {
@@ -487,9 +714,9 @@ describe("aprobarSolicitudStock", () => {
   });
 
   it("rejects approval of non-PENDIENTE solicitud", async () => {
+    setupMocks(solicitudPendiente({ estado: "APROBADA" }));
     mocks.requirePermission.mockResolvedValue(adminSession);
     mocks.getSession.mockResolvedValue(adminSession);
-    setupMocks(solicitudPendiente({ estado: "APROBADA" }));
 
     const result = await aprobarSolicitudStock(100);
 
@@ -499,9 +726,9 @@ describe("aprobarSolicitudStock", () => {
   });
 
   it("rejects approval when solicitud not found", async () => {
+    setupMocks(null);
     mocks.requirePermission.mockResolvedValue(adminSession);
     mocks.getSession.mockResolvedValue(adminSession);
-    setupMocks(null);
 
     const result = await aprobarSolicitudStock(999);
 
@@ -510,9 +737,9 @@ describe("aprobarSolicitudStock", () => {
   });
 
   it("rejects self-approval", async () => {
-    // ownerSession (userId=1) is the solicitante
-    mocks.requirePermission.mockResolvedValue(ownerSession);
-    mocks.getSession.mockResolvedValue(ownerSession);
+    setupMocks(solicitudPendiente({ solicitanteId: adminSession.userId }));
+    mocks.requirePermission.mockResolvedValue(adminSession);
+    mocks.getSession.mockResolvedValue(adminSession);
 
     const result = await aprobarSolicitudStock(100);
 
@@ -521,13 +748,13 @@ describe("aprobarSolicitudStock", () => {
   });
 
   it("rejects approval when product is inactive", async () => {
-    mocks.requirePermission.mockResolvedValue(adminSession);
-    mocks.getSession.mockResolvedValue(adminSession);
     setupMocks(
       solicitudPendiente({
         producto: { id: 10, nombre: "Kit", cantidad: 10, activo: false },
       })
     );
+    mocks.requirePermission.mockResolvedValue(adminSession);
+    mocks.getSession.mockResolvedValue(adminSession);
 
     const result = await aprobarSolicitudStock(100);
 
@@ -580,6 +807,7 @@ describe("aprobarSolicitudStock", () => {
   });
 
   it("rejects invalid solicitud ID", async () => {
+    mocks.requirePermission.mockResolvedValue(adminSession);
     const result = await aprobarSolicitudStock(0);
 
     expect(result.error).toBe(
@@ -598,5 +826,17 @@ describe("aprobarSolicitudStock", () => {
       "No tiene permisos para realizar esta accion."
     );
     expect(mocks.registrarMovimiento).not.toHaveBeenCalled();
+  });
+
+  it("rejects non-admins even with approval permission", async () => {
+    mocks.requirePermission.mockResolvedValue({
+      ...ownerSession,
+      permissions: ["productos.aprobar_solicitud_stock"],
+    });
+
+    const result = await aprobarSolicitudStock(100);
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });

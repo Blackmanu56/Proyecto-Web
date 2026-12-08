@@ -1,8 +1,10 @@
 import React from "react";
 import { getSession } from "@/lib/auth.server";
+import { requirePermission } from "@/lib/auth-permissions";
 import { getSolicitudesUnificadas } from "@/actions/solicitudes";
 import SolicitudesTable from "@/components/tables/SolicitudesTable";
 import { FileCheck } from "lucide-react";
+import { getAllowedSolicitudTypes } from "@/lib/solicitudes-visibility";
 
 interface PageProps {
   searchParams: Promise<{
@@ -10,17 +12,15 @@ interface PageProps {
   }>;
 }
 
-const ALLOWED_ROLES = ["ADMINISTRADOR", "ENCARGADO_STOCK", "ENCARGADO_VENTAS"];
-
 export const dynamic = "force-dynamic";
 
 export default async function SolicitudesPage({ searchParams }: PageProps) {
   const session = await getSession();
   const params = await searchParams;
-  const userRole = session?.role;
-  const userId = session?.userId;
-
-  if (!userRole || !ALLOWED_ROLES.includes(userRole)) {
+  let authorizedSession: Awaited<ReturnType<typeof requirePermission>>;
+  try {
+    authorizedSession = await requirePermission("solicitudes.ver", session);
+  } catch {
     return (
       <div className="flex-1 bg-[var(--bg)] flex items-center justify-center p-6">
         <div className="text-center">
@@ -35,7 +35,8 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
     );
   }
 
-  const result = await getSolicitudesUnificadas(userRole, userId);
+  const allowedTypes = getAllowedSolicitudTypes(authorizedSession);
+  const result = await getSolicitudesUnificadas();
 
   const solicitudes =
     result && "data" in result ? result.data ?? [] : [];
@@ -56,7 +57,7 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
             </h1>
           </div>
           <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Gestión unificada de solicitudes de stock y caja
+            Gestión de solicitudes
           </p>
         </div>
 
@@ -65,8 +66,9 @@ export default async function SolicitudesPage({ searchParams }: PageProps) {
           <React.Suspense fallback={null}>
             <SolicitudesTable
               solicitudes={solicitudes}
-              userRole={userRole}
-              userId={session?.userId ?? 0}
+              userRole={authorizedSession.role}
+              userId={authorizedSession.userId}
+              allowedTypes={allowedTypes}
               initialFilter={initialFilter}
             />
           </React.Suspense>

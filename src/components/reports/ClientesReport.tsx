@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { formatCurrency, formatDate, formatDateShort } from "@/lib/utils";
+import { formatCurrency, formatDate } from "@/lib/utils";
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, Calendar, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Filter, Printer, Search, ShoppingBag, Users,
+  ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Clock, Printer, Search,
 } from "lucide-react";
 import {
   Bar,
@@ -26,17 +26,14 @@ import {
 const inputClass =
   "w-full bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-[var(--text)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40 focus:border-[var(--brand)] transition";
 
-const selectTriggerClass =
-  "bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--text)] rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[var(--brand)]/40";
+const printButtonClass =
+  "p-1.5 rounded-lg bg-[var(--border)] text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--border)] transition print:hidden";
 
 const sectionHeaderClass =
   "text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider";
 
 const tableCellHeader =
   "px-4 py-3 text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider";
-
-const printButtonClass =
-  "p-1.5 rounded-lg bg-[var(--border)] text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--border)] transition print:hidden";
 
 const tooltipStyle = {
   contentStyle: {
@@ -117,6 +114,7 @@ interface Props {
 }
 
 export default function ClientesReport({ initialData }: Props) {
+  const [nowMs] = useState(() => Date.now());
   // Sub-módulos: Análisis | Detalle de clientes | Clientes sin compras recientes
   const [activeSubView, setActiveSubView] = useState<SubViewId>("analisis");
 
@@ -299,7 +297,7 @@ export default function ClientesReport({ initialData }: Props) {
 
   // ── Clientes sin compras recientes y que nunca compraron ──
   const clientesSinComprasRecientes = useMemo(() => {
-    const ahoraMs = Date.now();
+    const ahoraMs = nowMs;
     return data.clientesCompleto
       .filter((c) => {
         if (c.cantidadCompras === 0 || !c.ultimaCompraIso) return false;
@@ -311,7 +309,7 @@ export default function ClientesReport({ initialData }: Props) {
         dias: Math.floor((ahoraMs - new Date(c.ultimaCompraIso!).getTime()) / 86400000),
       }))
       .sort((a, b) => b.dias - a.dias);
-  }, [data.clientesCompleto, diasSinComprar]);
+  }, [data.clientesCompleto, diasSinComprar, nowMs]);
 
   const clientesNuncaCompraron = useMemo(() => {
     return data.clientesCompleto

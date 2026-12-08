@@ -7,8 +7,42 @@ import { requirePermission } from "@/lib/auth-permissions";
 import { calcularEfectivoFisico } from "@/lib/caja-balance";
 import { calcularSaldoCuentaFinanciera } from "@/lib/cuenta-financiera";
 import { getErrorMessage } from "@/lib/error-message";
+import {
+  getAllowedSolicitudTypes,
+  SOLICITUD_TYPES,
+  type SolicitudTipo,
+} from "@/lib/solicitudes-visibility";
 
 type SolicitudCajaTipo = "APERTURA" | "CIERRE" | "AJUSTE_EFECTIVO" | "AJUSTE_BANCO" | "EGRESO";
+const SOLICITUD_CAJA_TIPOS_VALIDOS: readonly string[] = [
+  "APERTURA",
+  "CIERRE",
+  "AJUSTE_EFECTIVO",
+  "AJUSTE_BANCO",
+  "EGRESO",
+  "GASTO", // Legacy alias kept for existing rows.
+];
+
+const SOLICITUD_CAJA_TIPOS_VALIDOS_PRISMA = [...SOLICITUD_CAJA_TIPOS_VALIDOS];
+
+function normalizarTipoSolicitudCaja<T extends { tipo: string }>(solicitud: T): T {
+  return solicitud.tipo === "GASTO"
+    ? { ...solicitud, tipo: "EGRESO" }
+    : solicitud;
+}
+
+function esTipoSolicitudCajaValido(tipo: string): boolean {
+  return SOLICITUD_CAJA_TIPOS_VALIDOS.includes(tipo);
+}
+
+function assertCanCreateCashRequest(
+  session: Awaited<ReturnType<typeof requirePermission>>,
+  type: SolicitudTipo
+) {
+  if (!getAllowedSolicitudTypes(session).includes(type)) {
+    throw new Error("Este rol no puede crear solicitudes de caja.");
+  }
+}
 
 /**
  * Notifica a todos los administradores activos sobre una solicitud de caja creada.
@@ -192,6 +226,7 @@ export async function getHistorialCajas() {
  */
 export async function abrirCaja(montoInicial: number, montoInicialBanco: number) {
   const session = await requirePermission("caja.abrir", await getSession());
+  assertCanCreateCashRequest(session, SOLICITUD_TYPES.CAJA_APERTURA);
 
   if (montoInicial < 0) {
     throw new Error("El monto inicial de efectivo no puede ser negativo.");
@@ -294,12 +329,19 @@ export async function getSolicitudesCajaPendientes() {
 
   try {
     return await prisma.solicitudCaja.findMany({
-      where: { estado: "PENDIENTE" },
+      where: {
+        estado: "PENDIENTE",
+        tipo: { in: SOLICITUD_CAJA_TIPOS_VALIDOS_PRISMA },
+      },
       include: {
         solicitante: { select: { id: true, username: true, nombreCompleto: true } },
       },
       orderBy: { fechaSolicitud: "desc" },
-    });
+    }).then((solicitudes) =>
+      solicitudes
+        .filter((solicitud) => esTipoSolicitudCajaValido(solicitud.tipo))
+        .map(normalizarTipoSolicitudCaja)
+    );
   } catch (error) {
     console.error("Error en getSolicitudesCajaPendientes:", error);
     return [];
@@ -311,16 +353,23 @@ export async function getSolicitudesCajaPendientes() {
  */
 export async function getSolicitudesCajaUsuario() {
   const session = await requirePermission("caja.ver", await getSession());
+  if (!getAllowedSolicitudTypes(session).includes(SOLICITUD_TYPES.CAJA_APERTURA)) return [];
 
   try {
     return await prisma.solicitudCaja.findMany({
       where: {
         solicitanteId: session.userId,
         estado: "PENDIENTE",
+        tipo: { in: SOLICITUD_CAJA_TIPOS_VALIDOS_PRISMA },
       },
       orderBy: { fechaSolicitud: "desc" },
       take: 5,
-    });
+    }).then((solicitudes) =>
+      solicitudes
+        .filter((solicitud) => solicitud.estado === "PENDIENTE")
+        .filter((solicitud) => esTipoSolicitudCajaValido(solicitud.tipo))
+        .map(normalizarTipoSolicitudCaja)
+    );
   } catch (error) {
     console.error("Error en getSolicitudesCajaUsuario:", error);
     return [];
@@ -350,8 +399,12 @@ export async function aprobarSolicitudCaja(solicitudId: number) {
     if (solicitud.estado !== "PENDIENTE") {
       return { error: "La solicitud ya fue resuelta." };
     }
+    if (!SOLICITUD_CAJA_TIPOS_VALIDOS.includes(solicitud.tipo)) {
+      return { error: `Tipo de solicitud de caja no válido: ${solicitud.tipo}.` };
+    }
 
     const datos = solicitud.datosExtra as Record<string, unknown> | null;
+    const tipoSolicitud = solicitud.tipo === "GASTO" ? "EGRESO" : solicitud.tipo;
 
     await prisma.$transaction(async (tx) => {
       // Mark solicitud as approved
@@ -364,7 +417,7 @@ export async function aprobarSolicitudCaja(solicitudId: number) {
         },
       });
 
-      switch (solicitud.tipo) {
+      switch (tipoSolicitud) {
         case "APERTURA": {
           const montoInicial = Number(datos?.montoInicialEfectivo ?? solicitud.monto ?? 0);
           const saldoBanco = Number(datos?.saldoBanco ?? 0);
@@ -523,6 +576,9 @@ export async function aprobarSolicitudCaja(solicitudId: number) {
           }
           break;
         }
+
+        default:
+          throw new Error(`Tipo de solicitud de caja no válido: ${solicitud.tipo}.`);
       }
 
       // Notify the requester
@@ -569,6 +625,9 @@ export async function rechazarSolicitudCaja(solicitudId: number, motivoRechazo?:
     }
     if (solicitud.estado !== "PENDIENTE") {
       return { error: "La solicitud ya fue resuelta." };
+    }
+    if (!SOLICITUD_CAJA_TIPOS_VALIDOS.includes(solicitud.tipo)) {
+      return { error: `Tipo de solicitud de caja no válido: ${solicitud.tipo}.` };
     }
 
     await prisma.$transaction(async (tx) => {
@@ -624,6 +683,7 @@ export async function cerrarCaja(
   observacion?: string
 ): Promise<CerrarCajaResult> {
   const session = await requirePermission("caja.cerrar", await getSession());
+  assertCanCreateCashRequest(session, SOLICITUD_TYPES.CAJA_CIERRE);
 
   if (!Number.isFinite(totalContado) || totalContado < 0) {
     return {
@@ -732,6 +792,7 @@ export async function cerrarCaja(
  */
 export async function registrarGastoCaja(formData: FormData) {
   const session = await requirePermission("caja.egresos", await getSession());
+  assertCanCreateCashRequest(session, SOLICITUD_TYPES.CAJA_EGRESO);
 
   const descripcion = formData.get("descripcion") as string;
   const monto = Number(formData.get("monto"));
@@ -893,6 +954,7 @@ export async function registrarAjusteBanco(
   input: AjusteBancoInput
 ): Promise<AjusteBancoResult> {
   const session = await requirePermission("caja.ver", await getSession());
+  assertCanCreateCashRequest(session, SOLICITUD_TYPES.CAJA_AJUSTE_BANCO);
 
   if (input.tipo !== "INGRESO" && input.tipo !== "EGRESO") {
     return { success: false, error: "Tipo de ajuste inválido." };
@@ -1032,6 +1094,7 @@ export async function registrarAjusteEfectivo(
   input: AjusteEfectivoInput
 ): Promise<AjusteEfectivoResult> {
   const session = await requirePermission("caja.ver", await getSession());
+  assertCanCreateCashRequest(session, SOLICITUD_TYPES.CAJA_AJUSTE_EFECTIVO);
 
   if (input.tipo !== "INGRESO" && input.tipo !== "EGRESO") {
     return { success: false, error: "Tipo de ajuste inválido." };

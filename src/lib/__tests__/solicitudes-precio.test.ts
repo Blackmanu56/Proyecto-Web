@@ -41,6 +41,7 @@ const mocks = vi.hoisted(() => {
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     producto: {
       findUnique: vi.fn(),
@@ -99,11 +100,12 @@ import {
 describe("Solicitudes de Cambio de Precio - Actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.$transaction.mockImplementation(async (callback: any) => callback(mocks.tx));
-    mocks.requirePermission.mockImplementation(async (_perm: string, session: any) => {
+    mocks.$transaction.mockImplementation(async (callback: (tx: typeof mocks.tx) => unknown) => callback(mocks.tx));
+    mocks.requirePermission.mockImplementation(async (_perm: string, session: unknown) => {
       if (!session) throw new Error("No autenticado.");
       return session;
     });
+    mocks.solicitudPrecio.updateMany.mockResolvedValue({ count: 1 });
   });
 
   afterEach(() => {
@@ -111,6 +113,47 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
   });
 
   describe("crearSolicitudPrecio", () => {
+    it("requires the existing product edit permission", async () => {
+      mocks.getSession.mockResolvedValue({ userId: 2, username: "empleado", role: "ENCARGADO_VENTAS" });
+      mocks.requirePermission.mockRejectedValue(new Error("No tiene permisos para realizar esta acción."));
+
+      const res = await crearSolicitudPrecio({
+        productoId: 1,
+        nuevoPrecioVenta: 1500,
+        motivo: "Actualización de costos",
+      });
+
+      expect(mocks.requirePermission).toHaveBeenCalledWith("productos.editar", expect.anything());
+      expect(res).toEqual({ error: "No tiene permisos para realizar esta acción." });
+    });
+
+    it("rejects sales even when product editing is granted", async () => {
+      mocks.getSession.mockResolvedValue({
+        userId: 2,
+        username: "ventas",
+        role: "ENCARGADO_VENTAS",
+        permissions: ["productos.editar"],
+      });
+      mocks.requirePermission.mockResolvedValue({
+        userId: 2,
+        username: "ventas",
+        role: "ENCARGADO_VENTAS",
+        permissions: ["productos.editar"],
+      });
+
+      const res = await crearSolicitudPrecio({
+        productoId: 1,
+        nuevoPrecioVenta: 1500,
+        motivo: "Actualización de costos",
+      });
+
+      expect(res).toEqual({
+        error: "Solo los administradores y encargados de stock pueden solicitar cambios de precio.",
+      });
+      expect(mocks.producto.findUnique).not.toHaveBeenCalled();
+      expect(mocks.solicitudPrecio.create).not.toHaveBeenCalled();
+    });
+
     it("retorna error si no está autenticado", async () => {
       mocks.getSession.mockResolvedValue(null);
 
@@ -188,6 +231,7 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
 
       expect(res.success).toBe(true);
       expect(res.solicitudId).toBe(10);
+      expect(mocks.requirePermission).toHaveBeenCalledWith("productos.editar", expect.anything());
       expect(mocks.solicitudPrecio.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -214,6 +258,20 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
       const res = await aprobarSolicitudPrecio(10);
 
       expect(res).toEqual({ error: "Solo los administradores pueden aprobar solicitudes de cambio de precio." });
+    });
+
+    it("uses the fresh authorization result instead of a stale admin JWT role", async () => {
+      mocks.getSession.mockResolvedValue({ userId: 1, role: "ADMINISTRADOR" });
+      mocks.requirePermission.mockResolvedValue({ userId: 1, role: "ENCARGADO_STOCK" });
+
+      const res = await aprobarSolicitudPrecio(10);
+
+      expect(res).toEqual({ error: "Solo los administradores pueden aprobar solicitudes de cambio de precio." });
+      expect(mocks.requirePermission).toHaveBeenCalledWith(
+        "solicitudes.precio_aprobar",
+        expect.objectContaining({ role: "ADMINISTRADOR" })
+      );
+      expect(mocks.$transaction).not.toHaveBeenCalled();
     });
 
     it("retorna error si la solicitud no está pendiente", async () => {
@@ -324,8 +382,40 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
   });
 
   describe("cancelarSolicitudPrecio", () => {
+    it("allows a legacy product-edit permission to cancel its own pending request", async () => {
+      mocks.getSession.mockResolvedValue({
+        userId: 2,
+        role: "ENCARGADO_STOCK",
+        permissions: ["productos.editar"],
+      });
+      mocks.solicitudPrecio.findUnique.mockResolvedValue({
+        id: 10,
+        solicitanteId: 2,
+        estado: "PENDIENTE",
+      });
+
+      const res = await cancelarSolicitudPrecio(10);
+
+      expect(res.success).toBe(true);
+      expect(mocks.solicitudPrecio.updateMany).toHaveBeenCalled();
+    });
+
+    it("rejects an unauthenticated user before reading or changing the request", async () => {
+      mocks.getSession.mockResolvedValue(null);
+
+      const res = await cancelarSolicitudPrecio(10);
+
+      expect(res).toEqual({ error: "No autenticado." });
+      expect(mocks.solicitudPrecio.findUnique).not.toHaveBeenCalled();
+      expect(mocks.solicitudPrecio.update).not.toHaveBeenCalled();
+    });
+
     it("retorna error si el usuario no es el creador", async () => {
-      mocks.getSession.mockResolvedValue({ userId: 3, role: "ENCARGADO_STOCK" });
+      mocks.getSession.mockResolvedValue({
+        userId: 3,
+        role: "ENCARGADO_STOCK",
+        permissions: ["productos.editar"],
+      });
       mocks.solicitudPrecio.findUnique.mockResolvedValue({
         id: 10,
         solicitanteId: 2,
@@ -338,7 +428,11 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
     });
 
     it("marca solicitud como CANCELADA si es el creador", async () => {
-      mocks.getSession.mockResolvedValue({ userId: 2, role: "ENCARGADO_STOCK" });
+      mocks.getSession.mockResolvedValue({
+        userId: 2,
+        role: "ENCARGADO_STOCK",
+        permissions: ["productos.editar"],
+      });
       mocks.solicitudPrecio.findUnique.mockResolvedValue({
         id: 10,
         solicitanteId: 2,
@@ -348,13 +442,52 @@ describe("Solicitudes de Cambio de Precio - Actions", () => {
       const res = await cancelarSolicitudPrecio(10);
 
       expect(res.success).toBe(true);
-      expect(mocks.solicitudPrecio.update).toHaveBeenCalledWith({
-        where: { id: 10 },
+      expect(mocks.solicitudPrecio.updateMany).toHaveBeenCalledWith({
+        where: { id: 10, estado: "PENDIENTE" },
         data: {
           estado: "CANCELADA",
           fechaResolucion: expect.any(Date),
         },
       });
+    });
+
+    it("rejects a concurrent state change without revalidating", async () => {
+      mocks.getSession.mockResolvedValue({
+        userId: 2,
+        role: "ENCARGADO_STOCK",
+        permissions: ["productos.editar"],
+      });
+      mocks.solicitudPrecio.findUnique.mockResolvedValue({
+        id: 10,
+        solicitanteId: 2,
+        estado: "PENDIENTE",
+      });
+      mocks.solicitudPrecio.updateMany.mockResolvedValue({ count: 0 });
+
+      const res = await cancelarSolicitudPrecio(10);
+
+      expect(res).toEqual({ error: "La solicitud ya fue resuelta o modificada concurrentemente." });
+      expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    });
+
+    it("rejects when the fresh database authorization no longer grants price requests", async () => {
+      mocks.getSession.mockResolvedValue({
+        userId: 2,
+        role: "ADMINISTRADOR",
+        permissions: ["solicitudes.precio_crear"],
+      });
+      mocks.requirePermission.mockRejectedValue(new Error("No tiene permisos para realizar esta acción."));
+      mocks.solicitudPrecio.findUnique.mockResolvedValue({
+        id: 10,
+        solicitanteId: 2,
+        estado: "PENDIENTE",
+      });
+
+      const res = await cancelarSolicitudPrecio(10);
+
+      expect(res).toEqual({ error: "No tienes permiso para cancelar esta solicitud." });
+      expect(mocks.requirePermission).toHaveBeenCalled();
+      expect(mocks.solicitudPrecio.update).not.toHaveBeenCalled();
     });
   });
 });

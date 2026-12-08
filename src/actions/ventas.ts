@@ -143,7 +143,7 @@ export async function createVenta(
         throw new Error("El cliente seleccionado est? dado de baja.");
       }
 
-      // Validar que exista una caja abierta y vigente (<= 24 horas) para operar cualquier venta
+      // Validar que exista una caja abierta y vigente para el día calendario argentino actual.
       const cajaAbierta = await tx.caja.findFirst({
         where: { estado: "ABIERTA" },
         orderBy: { fechaApertura: "desc" },

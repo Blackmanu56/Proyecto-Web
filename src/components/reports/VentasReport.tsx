@@ -81,7 +81,7 @@ export default function VentasReport({ initialData, usuarios }: Props) {
 
   // Invalidación: cualquier cambio de filtro descarta la cache (spec: sin stale)
   useEffect(() => {
-    setAnalisisCache(null);
+    queueMicrotask(() => setAnalisisCache(null));
   }, [rangeKey]);
 
   // -- Carga del batch de Análisis (lazy: solo al activar, caché sirve el retorno) --
@@ -103,7 +103,7 @@ export default function VentasReport({ initialData, usuarios }: Props) {
   useEffect(() => {
     if (activeSubView !== "analisis" || analisisCache) return;
     let cancelled = false;
-    setAnalisisLoading(true);
+    queueMicrotask(() => setAnalisisLoading(true));
     (async () => {
       const next = await loadAnalisisData();
       if (!cancelled) {

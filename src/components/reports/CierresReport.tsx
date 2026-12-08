@@ -213,7 +213,7 @@ function CierresTable({
 }
 
 /* ─── Componente principal ───────────────────────────────────── */
-export default function CierresReport({ initialData, usuarios }: Props) {
+export default function CierresReport({ initialData }: Props) {
   const [data, setData] = useState(initialData);
   // Estado con fechas SOLO date-only ("yyyy-MM-dd") para binding de <Input type="date">.
   // Cada llamada al servidor normaliza con toApiDate → "yyyy-MM-ddT00:00:00" (F1: NUNCA

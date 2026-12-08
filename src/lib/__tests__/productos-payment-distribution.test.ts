@@ -52,7 +52,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/upload", () => ({ saveFile: vi.fn(), deleteFile: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
-import { createProducto, updateProducto } from "../../actions/productos";
+import { createProducto } from "../../actions/productos";
 
 const OPEN_CAJA = {
   id: 30,
@@ -106,29 +106,6 @@ function expectPayments(pagos: Pago[]) {
       observacion: pago.observacion || null,
     })),
   });
-}
-
-function expectSuccessfulReplenishment(pagos: Pago[]) {
-  expect(mocks.transaction).toHaveBeenCalledOnce();
-  expect(mocks.tx.producto.update).toHaveBeenCalledWith(expect.objectContaining({
-    where: { id: 10 },
-    data: expect.objectContaining({ cantidad: 12 }),
-  }));
-  expect(mocks.tx.compra.create).toHaveBeenCalledWith(expect.objectContaining({
-    data: expect.objectContaining({
-      total: 247_200,
-      detalles: {
-        create: expect.objectContaining({
-          productoId: 10,
-          cantidad: 2,
-          costoUnitario: 123_600,
-          subtotal: 247_200,
-        }),
-      },
-    }),
-  }));
-  expect(pagos.reduce((sum, pago) => sum + pago.monto, 0)).toBe(247_200);
-  expectPayments(pagos);
 }
 
 function expectNoCajaImpact() {

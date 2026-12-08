@@ -15,13 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   DollarSign,
   Package,
-  TrendingUp,
-  TrendingDown,
-  ArrowRight,
   CheckCircle,
   AlertCircle,
-  Percent,
-  Calculator,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatCurrency, cn } from "@/lib/utils";
@@ -86,8 +81,10 @@ export default function AjustarPrecioIndividualModal({
   // Sync with initial values when modal opens
   React.useEffect(() => {
     if (open) {
-      setAjustarCompra(initialAjustarCompra ?? false);
-      setAjustarVenta(initialAjustarVenta ?? true);
+      queueMicrotask(() => {
+        setAjustarCompra(initialAjustarCompra ?? false);
+        setAjustarVenta(initialAjustarVenta ?? true);
+      });
     }
   }, [open, initialAjustarCompra, initialAjustarVenta]);
 

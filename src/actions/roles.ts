@@ -1,7 +1,7 @@
 "use server";
 
 import { requirePermission } from "@/lib/auth-permissions";
-import { ROLE_DESCRIPTIONS,getAllPermissions,parseRoleData,serializeRoleData,LEGACY_PERMISSION_MAP } from "@/lib/permissions";
+import { ROLE_DESCRIPTIONS,getAllPermissions,getEffectiveRolePermissions,parseRoleData,serializeRoleData,LEGACY_PERMISSION_MAP } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
@@ -15,6 +15,8 @@ export type RolCompleto = {
 };
 
 export async function getRolesCompletos(): Promise<RolCompleto[]> {
+  await requirePermission("usuarios.roles");
+
   const roles = await prisma.rol.findMany({
     include: { _count: { select: { usuarios: true } } },
     orderBy: { nombre: "asc" },
@@ -27,7 +29,7 @@ export async function getRolesCompletos(): Promise<RolCompleto[]> {
       nombre: r.nombre,
       activo: data.activo,
       descripcion: data.descripcion || ROLE_DESCRIPTIONS[r.nombre] || "",
-      permisos: data.permisos,
+      permisos: getEffectiveRolePermissions(r.nombre, data.permisos),
       _count: r._count,
     };
   });
@@ -94,7 +96,7 @@ export async function updateRole(id: number, data: {
 
   if (role.nombre === "ADMINISTRADOR") {
     // ADMINISTRADOR permissions are FIXED - cannot be changed at all
-    const currentPerms = existingRoleData.permisos.sort().join(",");
+    const currentPerms = getEffectiveRolePermissions(role.nombre, existingRoleData.permisos).sort().join(",");
     const newPerms = data.permisos.sort().join(",");
     if (currentPerms !== newPerms) {
       return { error: "El rol Administrador tiene permisos fijos que no pueden modificarse." };

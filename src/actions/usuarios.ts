@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth-permissions";
 import { getSession } from "@/lib/auth.server";
+import { getEffectiveRolePermissions, parseRoleData } from "@/lib/permissions";
 
 // Types
 export type UsuarioConRol = {
@@ -27,10 +28,13 @@ export type UsuarioConRol = {
 export type RolOption = {
   id: number;
   nombre: string;
+  permisos: string[];
 };
 
 // Get all users with their roles
 export async function getUsuarios(query: string = "", soloActivos: boolean = true): Promise<UsuarioConRol[]> {
+  await requirePermission("usuarios.ver");
+
   const where: Prisma.UsuarioWhereInput = {};
   
   if (soloActivos) {
@@ -57,10 +61,16 @@ export async function getUsuarios(query: string = "", soloActivos: boolean = tru
 
 // Get all roles for the dropdown
 export async function getRoles(): Promise<RolOption[]> {
+  await requirePermission("usuarios.ver");
+
   return await prisma.rol.findMany({
-    select: { id: true, nombre: true },
+    select: { id: true, nombre: true, permisos: true },
     orderBy: { nombre: "asc" },
-  });
+  }).then((roles) => roles.map((role) => ({
+    id: role.id,
+    nombre: role.nombre,
+    permisos: getEffectiveRolePermissions(role.nombre, parseRoleData(role.permisos).permisos),
+  })));
 }
 
 // Create a new user

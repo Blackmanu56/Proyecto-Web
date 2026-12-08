@@ -6,6 +6,19 @@ import { getSession } from "@/lib/auth.server";
 import { requirePermission } from "@/lib/auth-permissions";
 import { evaluarYNotificarStock, verificarStockActual } from "@/lib/stock-notifications";
 import { registrarMovimiento } from "@/lib/movimiento-producto";
+import {
+  getAllowedSolicitudTypes,
+  getAllowedStockSolicitudTypes,
+  SOLICITUD_TYPES,
+} from "@/lib/solicitudes-visibility";
+
+async function requireStockAdministrator() {
+  const session = await requirePermission("productos.aprobar_solicitud_stock");
+  if (session.role !== "ADMINISTRADOR") {
+    throw new Error("No tiene permisos para realizar esta acción.");
+  }
+  return session;
+}
 
 // ─── verificarStockAlertas ───────────────────────────────────────────────
 // Llamado por la campanita de notificaciones para asegurar que las
@@ -27,6 +40,10 @@ export async function crearSolicitudStock(
 ) {
   try {
     const session = await requirePermission("productos.solicitar_stock");
+    const allowedTypes = getAllowedStockSolicitudTypes(session);
+    if (allowedTypes.length === 0) {
+      throw new Error("Este rol no puede crear solicitudes de productos.");
+    }
 
     if (!Number.isInteger(productoId) || productoId <= 0) {
       throw new Error("El ID del producto debe ser un número entero válido.");
@@ -36,6 +53,12 @@ export async function crearSolicitudStock(
     }
     if (tipo !== "RESTA" && tipo !== "REPOSICION") {
       throw new Error("El tipo debe ser RESTA o REPOSICION.");
+    }
+    const solicitudType = tipo === "RESTA"
+      ? SOLICITUD_TYPES.STOCK_RESTA
+      : SOLICITUD_TYPES.REPOSICION;
+    if (!allowedTypes.includes(solicitudType)) {
+      throw new Error("Este rol no puede crear solicitudes de ese tipo.");
     }
     if (!motivo || motivo.trim().length === 0) {
       throw new Error("El motivo es obligatorio.");
@@ -145,7 +168,7 @@ export async function aprobarSolicitudStock(
   observacion?: string
 ) {
   try {
-    const session = await requirePermission("productos.aprobar_solicitud_stock");
+    const session = await requireStockAdministrator();
 
     if (!Number.isInteger(solicitudId) || solicitudId <= 0) {
       throw new Error("El ID de la solicitud debe ser un número entero válido.");
@@ -174,6 +197,9 @@ export async function aprobarSolicitudStock(
       }
       if (!solicitud.producto.activo) {
         throw new Error("Producto inactivo.");
+      }
+      if (solicitud.tipo !== "RESTA" && solicitud.tipo !== "REPOSICION") {
+        throw new Error(`Tipo de solicitud de stock no válido: ${solicitud.tipo}.`);
       }
 
       // Self-approval guard
@@ -210,8 +236,8 @@ export async function aprobarSolicitudStock(
 
         if (totalEgreso > 0) {
           // 1. Validar fondos antes de escribir
-          let cajaAbierta: any = null;
-          let cuentaBanco: any = null;
+          let cajaAbierta: { id: number; movimientos: { tipo: string; monto: number }[] } | null = null;
+          let cuentaBanco: { id: number; saldoInicial: number; movimientos: { tipo: string; monto: number }[] } | null = null;
 
           if (!isBanco) {
             cajaAbierta = await tx.caja?.findFirst({
@@ -397,7 +423,7 @@ export async function rechazarSolicitudStock(
   motivo: string
 ) {
   try {
-    const session = await requirePermission("productos.aprobar_solicitud_stock");
+    const session = await requireStockAdministrator();
 
     if (!Number.isInteger(solicitudId) || solicitudId <= 0) {
       throw new Error("El ID de la solicitud debe ser un número entero válido.");
@@ -417,6 +443,9 @@ export async function rechazarSolicitudStock(
       }
       if (solicitud.estado !== "PENDIENTE") {
         throw new Error("La solicitud ya fue resuelta.");
+      }
+      if (solicitud.tipo !== "RESTA" && solicitud.tipo !== "REPOSICION") {
+        throw new Error(`Tipo de solicitud de stock no válido: ${solicitud.tipo}.`);
       }
 
       await tx.solicitudStock.update({
@@ -467,7 +496,10 @@ export async function cancelarSolicitudStock(
   motivo?: string
 ) {
   try {
-    const session = await requirePermission("productos.solicitar_stock");
+    const jwtSession = await getSession();
+    if (!jwtSession) {
+      throw new Error("No autenticado.");
+    }
 
     if (!Number.isInteger(solicitudId) || solicitudId <= 0) {
       throw new Error("El ID de la solicitud debe ser un número entero válido.");
@@ -482,8 +514,40 @@ export async function cancelarSolicitudStock(
       throw new Error("Solicitud no encontrada.");
     }
 
-    // Solo el solicitante puede cancelar su propia solicitud
-    if (solicitud.solicitanteId !== session.userId) {
+    const tipo = solicitud.tipo === "RESTA"
+      ? SOLICITUD_TYPES.STOCK_RESTA
+      : solicitud.tipo === "REPOSICION"
+        ? SOLICITUD_TYPES.REPOSICION
+        : undefined;
+    if (!tipo) {
+      throw new Error("No tiene permisos para cancelar esta solicitud.");
+    }
+
+    // Refresh authorization from the database. The JWT is only used to identify
+    // the user; never use its role, permissions, or user id for this action.
+    const permissionCandidates = tipo === SOLICITUD_TYPES.STOCK_RESTA
+      ? ["productos.solicitar_stock", "productos.restar_stock"]
+      : ["productos.solicitar_stock", "productos.reponer"];
+    let session;
+    for (const permission of permissionCandidates) {
+      try {
+        session = await requirePermission(permission, jwtSession);
+        break;
+      } catch {
+        // Try the legacy permission for this request type.
+      }
+    }
+    if (!session) {
+      throw new Error("No tiene permisos para cancelar esta solicitud.");
+    }
+
+    const allowedTypes = new Set(getAllowedSolicitudTypes(session));
+    if (!allowedTypes.has(tipo)) {
+      throw new Error("No tiene permisos para cancelar esta solicitud.");
+    }
+
+    // Los administradores pueden cancelar solicitudes pendientes de cualquier usuario.
+    if (session.role !== "ADMINISTRADOR" && solicitud.solicitanteId !== session.userId) {
       throw new Error("No tiene permisos para cancelar esta solicitud.");
     }
 
@@ -492,8 +556,8 @@ export async function cancelarSolicitudStock(
       throw new Error("Solo se pueden cancelar solicitudes pendientes.");
     }
 
-    await prisma.solicitudStock.update({
-      where: { id: solicitudId },
+    const actualizada = await prisma.solicitudStock.updateMany({
+      where: { id: solicitudId, estado: "PENDIENTE" },
       data: {
         estado: "CANCELADA",
         resueltoPorId: session.userId,
@@ -501,6 +565,10 @@ export async function cancelarSolicitudStock(
         resolvedAt: new Date(),
       },
     });
+
+    if (actualizada.count === 0) {
+      throw new Error("La solicitud ya fue resuelta o modificada concurrentemente.");
+    }
 
     revalidatePath("/pedidos");
     revalidatePath("/productos");
@@ -525,6 +593,8 @@ interface GetSolicitudesStockFilters {
   pageSize?: number;
 }
 
+const SOLICITUD_STOCK_TIPOS_VALIDOS = ["RESTA", "REPOSICION"] as const;
+
 export async function getSolicitudesStock(filters: GetSolicitudesStockFilters = {}) {
   try {
     const session = await getSession();
@@ -534,7 +604,13 @@ export async function getSolicitudesStock(filters: GetSolicitudesStockFilters = 
 
     try {
       // Try admin path first
-      await requirePermission("productos.aprobar_solicitud_stock", session);
+      const approvalSession = await requirePermission(
+        "productos.aprobar_solicitud_stock",
+        session
+      );
+      if (approvalSession.role !== "ADMINISTRADOR") {
+        throw new Error("No es administrador.");
+      }
     } catch {
       // Fallback: require solicitar_stock and enforce own solicitudes only
       try {
@@ -548,16 +624,38 @@ export async function getSolicitudesStock(filters: GetSolicitudesStockFilters = 
       }
     }
 
+    const resolvedSession = await requirePermission(
+      "solicitudes.ver",
+      session
+    );
+    const allowedStockTypes = getAllowedStockSolicitudTypes(resolvedSession);
+    if (allowedStockTypes.length === 0) {
+      throw new Error("Este rol no puede consultar solicitudes de productos.");
+    }
+
     const page = Math.max(1, filters.page ?? 1);
     const pageSize = Math.min(50, Math.max(1, filters.pageSize ?? 20));
     const skip = (page - 1) * pageSize;
 
     const where: Record<string, unknown> = {};
     if (filters.estado) where.estado = filters.estado;
-    if (filters.tipo) where.tipo = filters.tipo;
+    const allowedDatabaseTypes: (typeof SOLICITUD_STOCK_TIPOS_VALIDOS)[number][] =
+      allowedStockTypes.map((type) =>
+        type === SOLICITUD_TYPES.STOCK_RESTA ? "RESTA" : "REPOSICION"
+    );
+    if (filters.tipo) {
+      const requestedType = filters.tipo as (typeof SOLICITUD_STOCK_TIPOS_VALIDOS)[number];
+      where.tipo = SOLICITUD_STOCK_TIPOS_VALIDOS.includes(requestedType) &&
+        allowedDatabaseTypes.includes(requestedType)
+        ? requestedType
+        : { in: [] };
+    } else {
+      where.tipo = { in: allowedDatabaseTypes };
+    }
+
 
     // Enforce server-side data isolation
-    if (enforcedSolicitanteId) {
+    if (enforcedSolicitanteId !== undefined) {
       where.solicitanteId = enforcedSolicitanteId;
     } else if (filters.solicitanteId) {
       where.solicitanteId = filters.solicitanteId;
@@ -586,7 +684,16 @@ export async function getSolicitudesStock(filters: GetSolicitudesStockFilters = 
       prisma.solicitudStock.count({ where }),
     ]);
 
-    return { data, total, page, pageSize };
+    return {
+      data: data.filter((solicitud) =>
+        SOLICITUD_STOCK_TIPOS_VALIDOS.includes(
+          solicitud.tipo as (typeof SOLICITUD_STOCK_TIPOS_VALIDOS)[number]
+        )
+      ),
+      total,
+      page,
+      pageSize,
+    };
   } catch (error: unknown) {
     console.error("Error en getSolicitudesStock:", error);
     return {

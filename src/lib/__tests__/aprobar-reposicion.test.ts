@@ -235,6 +235,22 @@ describe("aprobarReposicion", () => {
     expect(mocks.tx.compra.create).not.toHaveBeenCalled();
   });
 
+  it("rejects non-admins with legacy approval permission", async () => {
+    const stockSession = {
+      userId: 5,
+      username: "stock",
+      role: "ENCARGADO_STOCK",
+      permissions: ["productos.aprobar_reposicion"],
+    };
+    mocks.getSession.mockResolvedValue(stockSession);
+    mocks.requirePermission.mockResolvedValue(stockSession);
+
+    const result = await aprobarReposicion(100);
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it("uses atomic increment for stock update", async () => {
     await aprobarReposicion(100);
 

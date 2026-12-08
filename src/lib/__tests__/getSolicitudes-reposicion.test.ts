@@ -138,4 +138,27 @@ describe("getSolicitudesReposicion", () => {
       })
     );
   });
+
+  it("restricts ENCARGADO_STOCK with legacy approval permission to own solicitudes", async () => {
+    const stockSession = {
+      userId: 7,
+      username: "stock",
+      role: "ENCARGADO_STOCK",
+      permissions: ["productos.aprobar_reposicion"],
+    };
+    mocks.getSession.mockResolvedValue(stockSession);
+    mocks.requirePermission.mockResolvedValue(stockSession);
+
+    const result = await getSolicitudesReposicion({ estado: "APROBADA" });
+
+    expect(result.success).toBe(true);
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          estado: "APROBADA",
+          solicitanteId: 7,
+        }),
+      })
+    );
+  });
 });

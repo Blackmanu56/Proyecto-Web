@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     revalidatePath: vi.fn(),
     saveFile: vi.fn(),
     deleteFile: vi.fn(),
+    crearSolicitudEdicionProducto: vi.fn(),
   };
 });
 
@@ -58,6 +59,10 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/upload", () => ({
   saveFile: mocks.saveFile,
   deleteFile: mocks.deleteFile,
+}));
+
+vi.mock("@/actions/solicitudes-edicion-producto", () => ({
+  crearSolicitudEdicionProducto: mocks.crearSolicitudEdicionProducto,
 }));
 
 vi.mock("next/cache", () => ({
@@ -137,6 +142,7 @@ function setupActionMocks(producto: Record<string, unknown> | null = productoBas
     movimientos: [],
   });
   mocks.tx.movimientoFinanciero.create.mockResolvedValue({ id: 80 });
+  mocks.crearSolicitudEdicionProducto.mockResolvedValue({ success: true, solicitudId: 90 });
 }
 
 beforeEach(() => {
@@ -172,6 +178,25 @@ describe("ProductosTable edit modal submit contract", () => {
 });
 
 describe("updateProducto", () => {
+  it("routes Stock edits to a complete request and never updates the product", async () => {
+    const stock = { ...session, userId: 7, username: "stock", role: "ENCARGADO_STOCK" };
+    mocks.getSession.mockResolvedValue(stock);
+    mocks.requirePermission.mockResolvedValue(stock);
+    const result = await updateProducto(10, productoForm({ nombre: "Propuesta" }));
+    expect(result).toEqual({ success: true, esSolicitud: true, solicitudId: 90 });
+    expect(mocks.crearSolicitudEdicionProducto).toHaveBeenCalledWith(expect.objectContaining({ productoId: 10, nombre: "Propuesta", categoriaId: 2, proveedorId: 3, stockMinimo: 2 }));
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects a Sales role even when the permission is present", async () => {
+    const sales = { ...session, role: "ENCARGADO_VENTAS" };
+    mocks.getSession.mockResolvedValue(sales);
+    mocks.requirePermission.mockResolvedValue(sales);
+    const result = await updateProducto(10, productoForm());
+    expect(result.error).toMatch(/permisos|editar/i);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it("requires productos.editar on the server", async () => {
     const result = await updateProducto(10, productoForm());
 

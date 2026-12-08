@@ -1,7 +1,6 @@
 import { detectImageMagicBytes, uploadCatalogImage, rollbackStorageUpload, MAX_CATALOG_FILE_SIZE } from "../src/lib/storage-service";
-import { getCatalogImageUrl, resolveCatalogImages, MIGRATED_PRODUCT_FILES, MIGRATED_COMBO_FILES } from "../src/lib/storage-catalog";
+import { getCatalogImageUrl, MIGRATED_PRODUCT_FILES, MIGRATED_COMBO_FILES } from "../src/lib/storage-catalog";
 import { prisma } from "../src/lib/prisma";
-import crypto from "crypto";
 
 async function runStage4Tests() {
   console.log("================================================================================");
@@ -101,7 +100,7 @@ async function runStage4Tests() {
   }
 
   // Validación de carpeta permitida
-  const invalidFolderUpload = await uploadCatalogImage(realJpegHeader, "usuarios" as any);
+  const invalidFolderUpload = await uploadCatalogImage(realJpegHeader, "usuarios" as "productos");
   assert(
     !invalidFolderUpload.success && Boolean(invalidFolderUpload.error?.includes("Carpeta de almacenamiento inválida")),
     "Rechaza carpetas no autorizadas (solo admite 'productos' o 'combos')"

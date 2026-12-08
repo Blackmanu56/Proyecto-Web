@@ -66,7 +66,7 @@ vi.mock("next/cache", () => ({
   revalidatePath: mocks.revalidatePath,
 }));
 
-import { reponerStockDirecto } from "../../actions/reposiciones";
+import { crearYaprobarReposicion, reponerStockDirecto } from "../../actions/reposiciones";
 
 const session = {
   userId: 2,
@@ -116,6 +116,26 @@ afterEach(() => {
 });
 
 describe("reponerStockDirecto", () => {
+  it("rejects non-admins even with replenishment permission", async () => {
+    const stockSession = {
+      ...session,
+      userId: 5,
+      username: "stock",
+      role: "ENCARGADO_STOCK",
+    };
+    mocks.getSession.mockResolvedValue(stockSession);
+    mocks.requirePermission.mockResolvedValue(stockSession);
+
+    const result = await reponerStockDirecto(10, {
+      cantidad: 5,
+      proveedorId: 3,
+      origenPago: "EFECTIVO_CAJA",
+    });
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it("uses atomic increment instead of read-modify-write", async () => {
     const result = await reponerStockDirecto(10, {
       cantidad: 5,
@@ -151,5 +171,27 @@ describe("reponerStockDirecto", () => {
     });
 
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/caja");
+  });
+});
+
+describe("crearYaprobarReposicion", () => {
+  it("rejects non-admins before creating or approving a request", async () => {
+    const stockSession = {
+      ...session,
+      userId: 5,
+      username: "stock",
+      role: "ENCARGADO_STOCK",
+    };
+    mocks.getSession.mockResolvedValue(stockSession);
+    mocks.requirePermission.mockResolvedValue(stockSession);
+
+    const result = await crearYaprobarReposicion(10, {
+      cantidad: 5,
+      proveedorId: 3,
+      origenPago: "EFECTIVO_CAJA",
+    });
+
+    expect(result.error).toBe("No tiene permisos para realizar esta acción.");
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 });

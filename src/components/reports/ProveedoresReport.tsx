@@ -35,9 +35,6 @@ const sectionHeaderClass =
 const tableCellHeader =
   "px-4 py-3 print:px-1.5 print:py-1.5 text-xs print:text-[10px] font-bold text-[var(--text-muted)] print:text-gray-800 uppercase tracking-wider";
 
-const printButtonClass =
-  "p-1.5 rounded-lg bg-[var(--border)] text-[var(--text-muted)] hover:text-emerald-400 hover:bg-[var(--border)] transition print:hidden";
-
 const tooltipStyle = {
   contentStyle: {
     backgroundColor: "var(--card)",
@@ -66,12 +63,6 @@ interface Props {
 }
 
 // Estado de stock de un producto: Sin stock / Stock bajo / Normal
-function estadoStock(cantidad: number, stockMinimo: number): { label: string; variant: "success" | "warning" | "danger" } {
-  if (cantidad === 0) return { label: "Sin stock", variant: "danger" };
-  if (cantidad <= stockMinimo) return { label: "Stock bajo", variant: "warning" };
-  return { label: "Normal", variant: "success" };
-}
-
 // ── Fragmento: tarjeta KPI ─────────────────────────────────────────────
 function KpiCard({
   label,
@@ -197,11 +188,6 @@ function TablaProveedoresSection({
     () => new Map(data.reposicionResumen.map((r) => [r.proveedorId, r])),
     [data]
   );
-  const valorCostoMap = useMemo(
-    () => new Map(data.valorCostoPorProveedor.map((v) => [v.proveedorId, v.valor])),
-    [data]
-  );
-
   const sorted = useMemo(() => {
     if (!sortKey) return filtered;
     return [...filtered].sort((a, b) => {
@@ -453,7 +439,7 @@ function TablaProveedoresSection({
 }
 
 // ── Componente principal ───────────────────────────────────────────────
-export default function ProveedoresReport({ initialData, userRole }: Props) {
+export default function ProveedoresReport({ initialData }: Props) {
   // Sub-módulos: Análisis | Detalle de proveedores | Reposición
   const [activeSubView, setActiveSubView] = useState<SubViewId>("analisis");
 
@@ -485,7 +471,6 @@ export default function ProveedoresReport({ initialData, userRole }: Props) {
 
   const handleAplicar = () => aplicarFiltros(filtros);
 
-  const printActive = (id: string) => (printSection === id) || null;
   const { resumen } = data;
 
   return (
@@ -760,8 +745,6 @@ export default function ProveedoresReport({ initialData, userRole }: Props) {
       {selectedProveedor && (
         <DetalleProveedorModal
           proveedor={selectedProveedor}
-          repoInfo={data.reposicionResumen.find((r) => r.proveedorId === selectedProveedor.proveedorId)}
-          valorCosto={data.valorCostoPorProveedor.find((v) => v.proveedorId === selectedProveedor.proveedorId)?.valor ?? 0}
           onClose={() => setSelectedProveedor(null)}
         />
       )}

@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { ProveedorTablaRow, ProveedorProductoRow } from "@/actions/informes";
-import { formatCurrency, formatDateShort } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
   Building,
@@ -28,8 +27,6 @@ import {
 
 interface Props {
   proveedor: ProveedorTablaRow;
-  repoInfo?: { aReponer: number; sinStock: number; stockBajo: number };
-  valorCosto: number;
   onClose: () => void;
 }
 
@@ -54,8 +51,6 @@ function estadoStock(cantidad: number, stockMinimo: number): { label: string; va
 
 export default function DetalleProveedorModal({
   proveedor,
-  repoInfo,
-  valorCosto,
   onClose,
 }: Props) {
   const [search, setSearch] = useState("");
@@ -226,14 +221,14 @@ export default function DetalleProveedorModal({
               </h3>
               {proveedor.productos.length > 5 && (
                 <div className="relative w-full sm:w-64">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
-                  <input
-                    type="text"
-                    placeholder="Buscar producto..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[var(--text)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
-                  />
+                <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+                <input
+                  type="text"
+                  placeholder="Buscar producto..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full bg-[var(--card)] border border-[var(--border)] rounded-lg pl-8 pr-3 py-1.5 text-xs text-[var(--text)] placeholder-[var(--text-secondary)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
+                />
                 </div>
               )}
             </div>
@@ -251,16 +246,10 @@ export default function DetalleProveedorModal({
                     <thead className="sticky top-0 bg-[var(--panel)] border-b border-[var(--border)] z-10">
                       <tr className="whitespace-nowrap">
                         <th onClick={() => handleSort("nombre")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center gap-1">
-                            Producto
-                            {renderSortIndicator("nombre")}
-                          </span>
+                          <span className="inline-flex items-center gap-1">Producto{renderSortIndicator("nombre")}</span>
                         </th>
                         <th onClick={() => handleSort("categoria")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center gap-1">
-                            Categoría
-                            {renderSortIndicator("categoria")}
-                          </span>
+                          <span className="inline-flex items-center gap-1">Categoría{renderSortIndicator("categoria")}</span>
                         </th>
                         <th onClick={() => handleSort("marca")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
                           <span className="inline-flex items-center gap-1">
@@ -281,10 +270,7 @@ export default function DetalleProveedorModal({
                           </span>
                         </th>
                         <th onClick={() => handleSort("estado")} className="px-3 py-2 text-center font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center justify-center gap-1">
-                            Estado
-                            {renderSortIndicator("estado")}
-                          </span>
+                          <span className="inline-flex items-center justify-center gap-1">Estado{renderSortIndicator("estado")}</span>
                         </th>
                       </tr>
                     </thead>

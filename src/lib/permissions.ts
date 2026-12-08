@@ -150,6 +150,14 @@ export const PERMISSION_ALIASES: Record<string, string[]> = {
   "productos.ajuste_precios": ["productos.editar"],
 };
 
+// These roles predate the explicit module permission. Keep the business-role
+// authorization compatible with stored role records that have not been
+// resaved with `solicitudes.ver` yet. This only grants module entry; request
+// type visibility and action permissions remain independently enforced.
+export const ROLE_PERMISSION_COMPATIBILITY: Record<string, string[]> = {
+  "solicitudes.ver": ["ENCARGADO_VENTAS", "ENCARGADO_STOCK"],
+};
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
   ADMINISTRADOR: Object.values(PERMISSIONS).flatMap(m =>
     m.permissions.map(p => p.key)
@@ -158,7 +166,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     "dashboard.ver",
     "ventas.ver", "ventas.crear", "ventas.descuentos", "ventas.comprobantes", "ventas.historial",
     "caja.ver", "caja.abrir", "caja.cerrar", "caja.ingresos", "caja.egresos", "caja.movimientos", "caja.ajustes",
-    "solicitudes.ver", "solicitudes.precio_crear",
+    "solicitudes.ver",
     "clientes.ver", "clientes.crear", "clientes.editar", "clientes.estado", "clientes.historial",
     "informes.ver", "informes.ventas", "informes.caja", "informes.cierres", "informes.clientes",
     "notificaciones.ver",
@@ -173,6 +181,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     "notificaciones.ver",
   ],
 };
+
+export const BUILT_IN_ROLE_NAMES = [
+  "ADMINISTRADOR",
+  "ENCARGADO_VENTAS",
+  "ENCARGADO_STOCK",
+] as const;
+
+export type BuiltInRoleName = (typeof BUILT_IN_ROLE_NAMES)[number];
 
 export const ROLE_DESCRIPTIONS: Record<string, string> = {
   ADMINISTRADOR: "Acceso completo a todas las funcionalidades del sistema",
@@ -189,6 +205,24 @@ export function hasPermission(userPermissions: string[] | null, permission: stri
 
 export function getAllPermissions(): string[] {
   return Object.values(PERMISSIONS).flatMap(m => m.permissions.map(p => p.key));
+}
+
+/**
+ * Returns the permissions that are effective for display and role management.
+ * Built-in roles intentionally follow the canonical catalog by name, even if
+ * their persisted JSON is from before the latest role synchronization.
+ * Custom roles remain driven by their stored permissions.
+ */
+export function getEffectiveRolePermissions(
+  roleName: string,
+  storedPermissions: string[] = [],
+): string[] {
+  if (roleName === "ADMINISTRADOR") return getAllPermissions();
+
+  const builtIn = DEFAULT_ROLE_PERMISSIONS[roleName];
+  if (builtIn) return Array.from(new Set(builtIn));
+
+  return getAllPermissions().filter((permission) => hasPermission(storedPermissions, permission));
 }
 
 export function parseRoleData(permisosRaw: string | null): {
