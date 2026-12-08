@@ -10,6 +10,12 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { ProveedorTablaRow, ProveedorProductoRow } from "@/actions/informes";
+import {
+  filterProveedorProductos,
+  sortProveedorProductos,
+  type ProveedorProductoSortKey,
+} from "@/lib/proveedor-productos";
+import { PROVEEDOR_DETALLE_COLUMNS } from "@/lib/proveedor-detalle-table";
 import { Badge } from "@/components/ui/badge";
 import {
   Building,
@@ -30,16 +36,11 @@ interface Props {
   onClose: () => void;
 }
 
-type SortKeyModal = "nombre" | "categoria" | "marca" | "cantidad" | "stockMinimo" | "estado";
 type SortDir = "asc" | "desc";
 
-const DEFAULT_SORT_DIR_MODAL: Record<SortKeyModal, SortDir> = {
-  nombre: "asc",
-  categoria: "asc",
+const DEFAULT_SORT_DIR_MODAL: Record<ProveedorProductoSortKey, SortDir> = {
   marca: "asc",
   cantidad: "desc",
-  stockMinimo: "desc",
-  estado: "asc",
 };
 
 // Helper para determinar el estado de stock
@@ -54,10 +55,10 @@ export default function DetalleProveedorModal({
   onClose,
 }: Props) {
   const [search, setSearch] = useState("");
-  const [sortKey, setSortKey] = useState<SortKeyModal | null>(null);
+  const [sortKey, setSortKey] = useState<ProveedorProductoSortKey | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
-  const handleSort = (key: SortKeyModal) => {
+  const handleSort = (key: ProveedorProductoSortKey) => {
     if (sortKey !== key) {
       setSortKey(key);
       setSortDir(DEFAULT_SORT_DIR_MODAL[key]);
@@ -72,7 +73,7 @@ export default function DetalleProveedorModal({
     }
   };
 
-  const renderSortIndicator = (key: SortKeyModal) => {
+  const renderSortIndicator = (key: ProveedorProductoSortKey) => {
     if (sortKey !== key) {
       return <ArrowUpDown size={12} className="text-[var(--text-muted)] opacity-50 print:hidden" />;
     }
@@ -84,46 +85,11 @@ export default function DetalleProveedorModal({
   };
 
   const productosFiltrados = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return proveedor.productos;
-    return proveedor.productos.filter(
-      (p) =>
-        p.nombre.toLowerCase().includes(q) ||
-        p.codigo.toLowerCase().includes(q) ||
-        p.categoria.toLowerCase().includes(q) ||
-        p.marca.toLowerCase().includes(q)
-    );
+    return filterProveedorProductos(proveedor.productos, search);
   }, [proveedor.productos, search]);
 
   const productosOrdenados = useMemo(() => {
-    if (!sortKey) return productosFiltrados;
-    return [...productosFiltrados].sort((a, b) => {
-      let cmp = 0;
-      switch (sortKey) {
-        case "nombre":
-          cmp = a.nombre.localeCompare(b.nombre);
-          break;
-        case "categoria":
-          cmp = a.categoria.localeCompare(b.categoria);
-          break;
-        case "marca":
-          cmp = a.marca.localeCompare(b.marca);
-          break;
-        case "cantidad":
-          cmp = a.cantidad - b.cantidad;
-          break;
-        case "stockMinimo":
-          cmp = a.stockMinimo - b.stockMinimo;
-          break;
-        case "estado": {
-          const estadoA = estadoStock(a.cantidad, a.stockMinimo).label;
-          const estadoB = estadoStock(b.cantidad, b.stockMinimo).label;
-          cmp = estadoA.localeCompare(estadoB);
-          break;
-        }
-      }
-      return sortDir === "desc" ? -cmp : cmp;
-    });
+    return sortProveedorProductos(productosFiltrados, sortKey, sortDir);
   }, [productosFiltrados, sortKey, sortDir]);
 
   return (
@@ -245,33 +211,30 @@ export default function DetalleProveedorModal({
                   <table className="w-full text-xs">
                     <thead className="sticky top-0 bg-[var(--panel)] border-b border-[var(--border)] z-10">
                       <tr className="whitespace-nowrap">
-                        <th onClick={() => handleSort("nombre")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center gap-1">Producto{renderSortIndicator("nombre")}</span>
-                        </th>
-                        <th onClick={() => handleSort("categoria")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center gap-1">Categoría{renderSortIndicator("categoria")}</span>
-                        </th>
-                        <th onClick={() => handleSort("marca")} className="px-3 py-2 text-left font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center gap-1">
-                            Marca
-                            {renderSortIndicator("marca")}
-                          </span>
-                        </th>
-                        <th onClick={() => handleSort("cantidad")} className="px-3 py-2 text-right font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center justify-end gap-1">
-                            Stock Actual
-                            {renderSortIndicator("cantidad")}
-                          </span>
-                        </th>
-                        <th onClick={() => handleSort("stockMinimo")} className="px-3 py-2 text-right font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center justify-end gap-1">
-                            Mínimo
-                            {renderSortIndicator("stockMinimo")}
-                          </span>
-                        </th>
-                        <th onClick={() => handleSort("estado")} className="px-3 py-2 text-center font-bold text-[var(--text-muted)] uppercase tracking-wider cursor-pointer select-none hover:text-[var(--text)] transition-colors">
-                          <span className="inline-flex items-center justify-center gap-1">Estado{renderSortIndicator("estado")}</span>
-                        </th>
+                        {PROVEEDOR_DETALLE_COLUMNS.map((column) => {
+                          const sortKey = column.sortKey;
+                          const sortable = sortKey !== undefined;
+                          const alignment = column.align === "right"
+                            ? "text-right"
+                            : column.align === "center"
+                              ? "text-center"
+                              : "text-left";
+
+                          return (
+                            <th
+                              key={column.key}
+                              onClick={sortKey ? () => handleSort(sortKey) : undefined}
+                              className={`px-3 py-2 ${alignment} font-bold text-[var(--text-muted)] uppercase tracking-wider${sortable ? " cursor-pointer select-none hover:text-[var(--text)] transition-colors" : ""}`}
+                            >
+                              {sortable ? (
+                                <span className={`inline-flex items-center gap-1${column.align === "right" ? " justify-end" : ""}`}>
+                                  {column.label}
+                                  {renderSortIndicator(sortKey)}
+                                </span>
+                              ) : column.label}
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]/60">
