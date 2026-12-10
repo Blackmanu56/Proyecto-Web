@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState, useTransition, useRef } from "react";
-import type { ProveedoresDashboard, ProveedoresDashboardFilters, ProveedorTablaRow } from "@/actions/informes";
-import { getProveedoresDashboard } from "@/actions/informes";
+import React, { useEffect, useMemo, useState, useRef } from "react";
+import type { ProveedoresDashboard, ProveedorTablaRow } from "@/actions/informes";
+import { filtrarProveedoresDetalle, filtrosDetalleIniciales, paginaDetalleTrasCambiarFiltros, type ProveedoresDetalleFiltros } from "@/lib/proveedores-filtros";
 import ChartWrapper, { CHART_COLORS } from "@/components/ui/ChartWrapper";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/select";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/utils";
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, Eye, Printer, RefreshCw, Search,
+  ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Eye, Printer,
 } from "lucide-react";
 import {
   Bar,
@@ -48,13 +48,6 @@ const tooltipStyle = {
   labelStyle: { color: "var(--text-muted)" },
 };
 
-const DEFAULT_FILTERS: ProveedoresDashboardFilters = {
-  estado: "todos",
-  categoriaId: "TODAS",
-  marcaId: "TODAS",
-  search: "",
-};
-
 type SubViewId = "analisis" | "detalle";
 
 interface Props {
@@ -78,6 +71,28 @@ function KpiCard({
       <div className="text-[11px] desk:text-xs font-semibold text-[var(--text-muted)] mb-0.5 desk:mb-1">{label}</div>
       <div className="text-xs desk:text-sm font-bold text-[var(--text)] break-words">{value}</div>
       {sub && <div className="text-[10px] text-[var(--text-secondary)] mt-0.5">{sub}</div>}
+    </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: [string, string][];
+}) {
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">{label}</label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger className={inputClass}><SelectValue /></SelectTrigger>
+        <SelectContent>{options.map(([optionValue, optionLabel]) => <SelectItem key={optionValue} value={optionValue}>{optionLabel}</SelectItem>)}</SelectContent>
+      </Select>
     </div>
   );
 }
@@ -120,25 +135,18 @@ const DEFAULT_SORT_DIR_PROV: Record<SortKeyProveedor, "asc" | "desc"> = {
 };
 
 // ── Vista: tabla de proveedores con detalle en modal ───────────────────
-function TablaProveedoresSection({
-  data,
-  search,
-  onSearch,
-  onViewDetail,
-  isPrint,
-}: {
+function TablaProveedoresSection({ data, page, onPageChange, onViewDetail, isPrint }: {
   data: ProveedoresDashboard;
-  search: string;
-  onSearch: (v: string) => void;
+  page: number;
+  onPageChange: (page: number) => void;
   onViewDetail: (r: ProveedorTablaRow) => void;
   isPrint?: boolean;
 }) {
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const tableRef = useRef<HTMLDivElement>(null);
 
   const handlePageChange = (newPage: number) => {
-    setPage(newPage);
+    onPageChange(newPage);
     tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const [sortKey, setSortKey] = useState<SortKeyProveedor | null>(null);
@@ -170,18 +178,7 @@ function TablaProveedoresSection({
     );
   };
 
-  // Búsqueda client-side adicional (nombre, CUIT o email); el estado y la
-  // búsqueda principal ya vienen filtrados server-side.
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return data.proveedores;
-    return data.proveedores.filter(
-      (r) =>
-        r.nombre.toLowerCase().includes(q) ||
-        r.cuit.toLowerCase().includes(q) ||
-        r.email.toLowerCase().includes(q)
-    );
-  }, [search, data]);
+  const filtered = data.proveedores;
 
   // Lookups para columnas "A reponer"/"Sin stock" y valor de inventario a costo
   const repoMap = useMemo(
@@ -250,20 +247,6 @@ function TablaProveedoresSection({
 
   return (
     <div ref={tableRef} className="bg-[var(--panel)] print:bg-white border border-[var(--border)] print:border-gray-300 rounded-xl overflow-hidden">
-      <div className="print:hidden flex items-center gap-3 px-4 py-3 border-b border-[var(--border)]">
-        <Search size={16} className="text-[var(--text-muted)] shrink-0" />
-        <label className="text-xs font-semibold text-[var(--text-muted)] shrink-0">Buscar proveedor</label>
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => {
-            onSearch(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Buscar por nombre, CUIT o email..."
-          className={inputClass}
-        />
-      </div>
       <div className="overflow-x-auto scrollbar-thin print:overflow-visible">
         <table className="w-full text-sm min-w-[780px] print:min-w-0 print:w-full print:text-[10px]">
           <thead>
@@ -443,14 +426,13 @@ export default function ProveedoresReport({ initialData }: Props) {
   // Sub-módulos: Análisis | Detalle de proveedores | Reposición
   const [activeSubView, setActiveSubView] = useState<SubViewId>("analisis");
 
-  // Datos servidos por la página (getProveedoresDashboard); los filtros
-  // de búsqueda/estado/categoría/marca re-disparan la action server-side.
-  const [data, setData] = useState<ProveedoresDashboard>(initialData);
-  const [filtros, setFiltros] = useState<ProveedoresDashboardFilters>(DEFAULT_FILTERS);
-  const [showFilters, setShowFilters] = useState(false);
+  // Analysis always renders this immutable, global snapshot. Detail filtering
+  // is local to the detail submodule and cannot contaminate analysis state.
+  const data = initialData;
+  const [filtrosDetalle, setFiltrosDetalle] = useState<ProveedoresDetalleFiltros>(filtrosDetalleIniciales);
+  const [paginaDetalle, setPaginaDetalle] = useState(1);
   const [selectedProveedor, setSelectedProveedor] = useState<ProveedorTablaRow | null>(null);
-    const [printSection, setPrintSection] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [printSection, setPrintSection] = useState<string | null>(null);
 
   useEffect(() => {
     if (printSection) {
@@ -462,14 +444,15 @@ export default function ProveedoresReport({ initialData }: Props) {
     }
   }, [printSection]);
 
-  const aplicarFiltros = useCallback((f: ProveedoresDashboardFilters) => {
-    startTransition(async () => {
-      const result = await getProveedoresDashboard(f);
-      setData(result);
-    });
-  }, []);
+  const detalleData = useMemo(() => ({
+    ...data,
+    proveedores: filtrarProveedoresDetalle(data.proveedores, filtrosDetalle, data.filtros.categorias, data.filtros.marcas),
+  }), [data, filtrosDetalle]);
 
-  const handleAplicar = () => aplicarFiltros(filtros);
+  const actualizarFiltrosDetalle = (patch: Partial<ProveedoresDetalleFiltros>) => {
+    setFiltrosDetalle((filtros) => ({ ...filtros, ...patch }));
+    setPaginaDetalle(paginaDetalleTrasCambiarFiltros(paginaDetalle));
+  };
 
   const { resumen } = data;
 
@@ -492,104 +475,6 @@ export default function ProveedoresReport({ initialData }: Props) {
               : "Detalle de proveedores"}
           </button>
         ))}
-      </div>
-
-      {/* 1. Filtros colapsables (incluye búsqueda por proveedor) */}
-      <div className="print:hidden bg-[var(--panel)] border border-[var(--border)] rounded-xl overflow-hidden">
-        <div className="flex items-center gap-4 px-4 py-3">
-          <button
-            type="button"
-            className="flex items-center gap-2 hover:text-[var(--text)] transition-colors shrink-0"
-            onClick={() => setShowFilters((s) => !s)}
-          >
-            <Search size={14} className="text-[var(--text-muted)]" />
-            <span className="text-sm font-semibold text-[var(--text-muted)]">
-              {showFilters ? "Ocultar filtros" : "Filtros"}
-            </span>
-            {showFilters ? (
-              <ChevronUp size={14} className="text-[var(--text-muted)]" />
-            ) : (
-              <ChevronDown size={14} className="text-[var(--text-muted)]" />
-            )}
-          </button>
-        </div>
-        {showFilters && (
-          <div className="px-4 pb-4 space-y-3 border-t border-[var(--border)]">
-            <div className="pt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Buscar proveedor</label>
-                <input
-                  type="text"
-                  value={filtros.search ?? ""}
-                  onChange={(e) => setFiltros((f) => ({ ...f, search: e.target.value }))}
-                  placeholder="Buscar por nombre..."
-                  className={inputClass}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Estado</label>
-                <Select
-                  value={filtros.estado}
-                  onValueChange={(v) => setFiltros((f) => ({ ...f, estado: v as ProveedoresDashboardFilters["estado"] }))}
-                >
-                  <SelectTrigger className={inputClass}>
-                    <SelectValue placeholder="Todos" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todos">Todos</SelectItem>
-                    <SelectItem value="activos">Activos</SelectItem>
-                    <SelectItem value="inactivos">Inactivos</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Categoría</label>
-                <Select
-                  value={filtros.categoriaId}
-                  onValueChange={(v) => setFiltros((f) => ({ ...f, categoriaId: v }))}
-                >
-                  <SelectTrigger className={inputClass}>
-                    <SelectValue placeholder="Todas" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="TODAS">Todas las categorías</SelectItem>
-                    {data.filtros.categorias.map((c) => (
-                      <SelectItem key={c.id} value={String(c.id)}>{c.nombre}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Marca</label>
-                <Select
-                  value={filtros.marcaId}
-                  onValueChange={(v) => setFiltros((f) => ({ ...f, marcaId: v }))}
-                >
-                  <SelectTrigger className={inputClass}>
-                    <SelectValue placeholder="Todas" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="TODAS">Todas las marcas</SelectItem>
-                    {data.filtros.marcas.map((m) => (
-                      <SelectItem key={m.id} value={String(m.id)}>{m.nombre}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="sm:col-span-2 lg:col-span-4 flex items-end">
-                <button
-                  type="button"
-                  onClick={handleAplicar}
-                  disabled={isPending}
-                  className="px-4 py-2 bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 text-white text-sm font-bold rounded-lg flex items-center gap-2 transition"
-                >
-                  <RefreshCw size={14} className={isPending ? "animate-spin" : ""} />
-                  {isPending ? "Buscando..." : "Buscar"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <div className="print:bg-white print:text-black space-y-4">
@@ -714,7 +599,7 @@ export default function ProveedoresReport({ initialData }: Props) {
           >
             <div className="flex items-center justify-between mb-2 print:hidden">
               <h3 className={sectionHeaderClass}>
-                Detalle de Proveedores ({data.proveedores.length} proveedores)
+                Detalle de Proveedores ({detalleData.proveedores.length} proveedores)
               </h3>
               <button
                 type="button"
@@ -725,10 +610,25 @@ export default function ProveedoresReport({ initialData }: Props) {
                 <Printer size={12} />
               </button>
             </div>
+            <div className="print:hidden bg-[var(--panel)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-muted)] mb-1">Buscar proveedor</label>
+                   <input value={filtrosDetalle.search} onChange={(e) => actualizarFiltrosDetalle({ search: e.target.value })} placeholder="Buscar por nombre..." className={inputClass} />
+                 </div>
+                 <FilterSelect label="Estado" value={filtrosDetalle.estado} onChange={(value) => actualizarFiltrosDetalle({ estado: value as ProveedoresDetalleFiltros["estado"] })} options={[["todos", "Todos"], ["activos", "Activos"], ["inactivos", "Inactivos"]]} />
+                 <FilterSelect label="Categoría" value={filtrosDetalle.categoriaId} onChange={(value) => actualizarFiltrosDetalle({ categoriaId: value })} options={[["TODAS", "Todas las categorías"], ...data.filtros.categorias.map((item) => [String(item.id), item.nombre] as [string, string])]} />
+                 <FilterSelect label="Marca" value={filtrosDetalle.marcaId} onChange={(value) => actualizarFiltrosDetalle({ marcaId: value })} options={[["TODAS", "Todas las marcas"], ...data.filtros.marcas.map((item) => [String(item.id), item.nombre] as [string, string])]} />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                <span>Mostrando <strong>{detalleData.proveedores.length}</strong> de <strong>{data.proveedores.length}</strong> proveedores</span>
+                 {JSON.stringify(filtrosDetalle) !== JSON.stringify(filtrosDetalleIniciales()) && <button type="button" onClick={() => { setFiltrosDetalle(filtrosDetalleIniciales()); setPaginaDetalle(paginaDetalleTrasCambiarFiltros(paginaDetalle)); }} className="text-[var(--brand)] hover:underline font-semibold">Limpiar filtros</button>}
+              </div>
+            </div>
             <TablaProveedoresSection
-              data={data}
-              search={filtros.search ?? ""}
-              onSearch={(v) => setFiltros((f) => ({ ...f, search: v }))}
+              data={detalleData}
+              page={paginaDetalle}
+              onPageChange={setPaginaDetalle}
               onViewDetail={(r) => setSelectedProveedor(r)}
               isPrint={printSection === "tabla"}
             />
