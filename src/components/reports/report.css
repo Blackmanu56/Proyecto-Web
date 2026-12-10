@@ -239,6 +239,67 @@
   position: relative;
 }
 
+/* Individual closure print is isolated from the modal and CajaTerminal DOM. */
+.informes-cierre-print {
+  display: none;
+}
+
+@media print {
+  .informes-cierre-print {
+    display: block !important;
+    color: #172033 !important;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9pt !important;
+    line-height: 1.35;
+  }
+
+  .informes-cierre-print * {
+    box-sizing: border-box;
+  }
+
+  .cierre-print-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 3px solid #d62828;
+    padding-bottom: 8px;
+  }
+
+  .cierre-print-header img { width: 48px; height: 48px; object-fit: contain; }
+  .cierre-print-header h1 { margin: 0; font-size: 18pt !important; color: #172033 !important; }
+  .cierre-print-kicker { margin: 0; color: #d62828 !important; font-size: 8pt !important; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+  .cierre-print-header-id { margin-left: auto; color: #d62828 !important; font-weight: 700; font-size: 11pt !important; }
+  .cierre-print-meta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 10px 0 4px; }
+  .cierre-print-meta div, .cierre-print-cards > div, .cierre-print-summary > div { border: 1px solid #cbd5e1; padding: 7px 8px; background: #f8fafc !important; }
+  .cierre-print-meta span, .cierre-print-cards span, .cierre-print-summary span { display: block; color: #64748b !important; font-size: 7.5pt !important; text-transform: uppercase; font-weight: 700; }
+  .cierre-print-meta strong { display: block; margin-top: 2px; font-size: 8.5pt !important; }
+  .cierre-print-note { margin: 5px 0 0; padding: 5px 8px; border-left: 3px solid #d62828; background: #fff1f2 !important; }
+  .cierre-print-section { margin-top: 12px; page-break-inside: avoid; }
+  .cierre-print-section h2 { margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid #d62828; color: #d62828 !important; font-size: 10pt !important; text-transform: uppercase; letter-spacing: .06em; }
+  .cierre-print-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .cierre-print-cards strong, .cierre-print-summary strong { display: block; margin-top: 3px; font-size: 11pt !important; }
+  .cierre-print-cards small { display: block; margin-top: 2px; color: #64748b !important; }
+  .cierre-print-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .cierre-print-positive, .cierre-print-income { color: #047857 !important; }
+  .cierre-print-negative, .cierre-print-expense { color: #b91c1c !important; }
+  .cierre-print-muted { color: #64748b !important; }
+  .cierre-print-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .cierre-print-table thead { display: table-header-group; }
+  .cierre-print-table th { background: #d62828 !important; color: #fff !important; border: 1px solid #b91c1c; padding: 5px 6px; text-align: left; font-size: 7.5pt !important; text-transform: uppercase; }
+  .cierre-print-table td { border-bottom: 1px solid #e2e8f0; padding: 4px 6px; color: #172033 !important; vertical-align: top; }
+  .cierre-print-table .cierre-print-income td { color: #047857 !important; }
+  .cierre-print-table .cierre-print-expense td { color: #b91c1c !important; }
+  .cierre-print-table tr:nth-child(even) { background: #f8fafc !important; }
+  .cierre-print-table td:nth-child(1), .cierre-print-table th:nth-child(1) { width: 11%; }
+  .cierre-print-table td:nth-child(2), .cierre-print-table th:nth-child(2) { width: 9%; }
+  .cierre-print-table td:nth-child(4), .cierre-print-table th:nth-child(4) { width: 10%; }
+  .cierre-print-table td:nth-child(5), .cierre-print-table th:nth-child(5) { width: 15%; }
+  .cierre-print-table td:nth-child(6), .cierre-print-table th:nth-child(6) { width: 13%; }
+  .cierre-print-number { text-align: right !important; font-family: monospace; font-weight: 700; }
+  .cierre-print-empty { border: 1px solid #cbd5e1; padding: 10px; color: #64748b !important; }
+  .cierre-print-footer { border-top: 1px solid #cbd5e1; margin-top: 14px; padding-top: 5px; color: #64748b !important; font-size: 7.5pt !important; text-align: center; }
+}
+
 /* ── Desactivar efecto hover de recharts ─────────────────────── */
 /* Tooltip sigue funcionando; solo se elimina el cambio visual   */
 /* (brillo/opacidad) que recharts aplica al hacer hover.        */

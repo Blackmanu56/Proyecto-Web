@@ -13,6 +13,7 @@ import {
   type MovimientoInput,
   type MovimientoEnriched,
 } from "../caja-filters";
+import { esAjusteBancoVisual } from "../movimiento-clasificacion";
 
 // ─── HELPERS ──────────────────────────────────────────────────
 
@@ -174,6 +175,69 @@ describe("getTipoVisual", () => {
     const v = getTipoVisual(mov({ tipo: "EGRESO", descripcion: "Gasto: Limpieza" }));
     expect(v.label).toBe("GASTO");
     expect(v.variant).toBe("warning");
+  });
+
+  it("classifies a bank expense as GASTO instead of AJUSTE", () => {
+    const v = getTipoVisual(mov({
+      tipo: "EGRESO",
+      descripcion: "Gasto: Comisión bancaria",
+      impactaCaja: false,
+    }));
+
+    expect(v).toEqual({ label: "GASTO", variant: "warning" });
+  });
+
+  it.each([
+    "AJUSTE_BANCO — diferencia de saldo",
+    "[AJUSTE_BANCO] diferencia de saldo",
+    "Ajuste banco por diferencia",
+    "Ajustar Banco por diferencia",
+  ])("keeps explicit bank adjustment %j as AJUSTE", (descripcion) => {
+    expect(getTipoVisual(mov({ tipo: "EGRESO", descripcion, impactaCaja: false })).label).toBe("AJUSTE");
+  });
+
+  it.each([
+    "AJUSTE_BANCO — acreditación bancaria",
+    "[AJUSTE_BANCO] acreditación bancaria",
+    "Ajuste banco por acreditación",
+    "Ajustar Banco por acreditación",
+  ])("gives explicit bank adjustment %j precedence over accreditation", (descripcion) => {
+    expect(getTipoVisual(mov({ descripcion })).label).toBe("AJUSTE");
+  });
+
+  it("keeps ordinary accreditation as ACREDITACIÓN", () => {
+    expect(getTipoVisual(mov({ descripcion: "Acreditación bancaria de venta" }))).toEqual({
+      label: "ACREDITACIÓN",
+      variant: "info",
+    });
+  });
+
+  it("gives esAjusteBanco precedence over accreditation", () => {
+    expect(getTipoVisual(mov({
+      descripcion: "Acreditación bancaria de ajuste legado",
+      esAjusteBanco: true,
+    })).label).toBe("AJUSTE");
+  });
+
+  it("gives Gasto precedence over bank adjustment flags and markers", () => {
+    const gasto = mov({
+      tipo: "EGRESO",
+      descripcion: "Gasto: AJUSTE_BANCO por comisión bancaria",
+      impactaCaja: false,
+      esAjusteBanco: true,
+    });
+
+    expect(esAjusteBancoVisual(gasto)).toBe(false);
+    expect(getConcepto(gasto)).toBe("GASTO");
+    expect(getTipoVisual(gasto)).toEqual({ label: "GASTO", variant: "warning" });
+  });
+
+  it("respects an explicit esAjusteBanco flag", () => {
+    expect(getTipoVisual(mov({
+      tipo: "EGRESO",
+      descripcion: "Movimiento bancario legado",
+      esAjusteBanco: true,
+    })).label).toBe("AJUSTE");
   });
 
   it("detecta reposición por descripción", () => {

@@ -125,6 +125,26 @@ describe("Ajustes de Caja y Banco — visualización e impacto financiero", () =
   });
 
   describe("4. Modelo de impresión y Libro Diario con ajuste bancario", () => {
+    it("keeps a persisted bank expense out of the bank-adjustment visual class", () => {
+      const gastoBanco: MovimientoFinancieroImpresion = {
+        id: 54,
+        tipo: "EGRESO",
+        monto: 1500,
+        descripcion: "Gasto: Comisión bancaria",
+        fecha: new Date("2026-10-04T18:00:00-03:00"),
+        usuario: { username: "admin", nombreCompleto: "Administrador" },
+        ventaId: null,
+        venta: null,
+        compraId: null,
+        compra: null,
+      };
+
+      const modelo = crearModeloImpresionLibroDiario([], [gastoBanco]);
+
+      expect(modelo[0].esAjusteBanco).toBe(false);
+      expect(getTipoVisual(modelo[0]).label).toBe("GASTO");
+    });
+
     it("proyecta ajuste bancario en el modelo con saldoBanco actualizado", () => {
       const movBanco: MovimientoFinancieroImpresion = {
         id: 55,

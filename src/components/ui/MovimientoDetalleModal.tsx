@@ -3,6 +3,7 @@
 import React from "react";
 import { formatCurrency, formatDateShort, formatTime24 } from "@/lib/utils";
 import { formatMovimientoDescripcion, formatTipoComprobante } from "@/lib/movimiento-format";
+import { esAjusteBancoVisual } from "@/lib/movimiento-clasificacion";
 import type { MovimientoCompra, MovimientoVenta } from "@/lib/caja-filters";
 import { X, Calendar, Clock, User, Tag, FileText, ArrowUpRight, ArrowDownLeft, Hash, PackagePlus, ShoppingCart, CreditCard, UserRound } from "lucide-react";
 
@@ -84,22 +85,13 @@ export default function MovimientoDetalleModal({
   const venta = movimiento.venta ?? null;
   const esVenta = !!venta && !!movimiento.ventaId;
 
-  const esAjusteBanco =
-    movimiento.esAjusteBanco === true ||
-    descLower.includes("[ajuste_banco]") ||
-    descLower.startsWith("ajuste banco") ||
-    (!esVenta &&
-      !movimiento.compraId &&
-      !movimiento.compra &&
-      movimiento.impactaCaja === false &&
-      !descLower.startsWith("saldo inicial") &&
-      !descLower.includes("acreditac"));
+  const esAjusteBanco = esAjusteBancoVisual(movimiento);
 
   const esAjusteEfectivo =
     movimiento.esAjusteEfectivo === true ||
     descLower.includes("[ajuste_efectivo]") ||
     descLower.startsWith("ajuste efectivo") ||
-    (!esAjusteBanco && descLower.includes("ajuste"));
+    (!descLower.startsWith("gasto:") && !esAjusteBanco && descLower.includes("ajuste"));
 
   const esAjuste = esAjusteBanco || esAjusteEfectivo;
   const esReposicion =

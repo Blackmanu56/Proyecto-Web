@@ -5,6 +5,10 @@
 
 import { calcularEfectivoFisico } from "@/lib/caja-balance";
 import { calcularImpactoFinanciero } from "@/lib/cuenta-financiera";
+import {
+  esAjusteBancoExplicitoVisual,
+  esAjusteBancoVisual,
+} from "@/lib/movimiento-clasificacion";
 
 // ── Compra (reposición) ──────────────────────────────────────────────
 
@@ -194,7 +198,7 @@ export function getConcepto(mov: MovimientoInput): string {
 
   // Ajuste de efectivo o banco
   if (
-    mov.esAjusteBanco ||
+    esAjusteBancoVisual(mov) ||
     mov.esAjusteEfectivo ||
     desc.startsWith("[ajuste_efectivo]") ||
     desc.startsWith("[ajuste_banco]") ||
@@ -253,10 +257,12 @@ export function getTipoVisual(mov: MovimientoInput): ConceptoVisual {
     return { label: "CIERRE", variant: "default" };
   if (desc.startsWith("gasto:"))
     return { label: "GASTO", variant: "warning" };
+  if (esAjusteBancoExplicitoVisual(mov))
+    return { label: "AJUSTE", variant: "default" };
   if (desc.includes("acreditación") || desc.includes("acreditacion"))
     return { label: "ACREDITACIÓN", variant: "info" };
   if (
-    mov.esAjusteBanco ||
+    esAjusteBancoVisual(mov) ||
     mov.esAjusteEfectivo ||
     desc.startsWith("[ajuste_efectivo]") ||
     desc.startsWith("[ajuste_banco]") ||

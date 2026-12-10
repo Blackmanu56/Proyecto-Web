@@ -12,6 +12,7 @@ import {
   calcularImpactoFinanciero,
   type ImpactoFinanciero,
 } from "@/lib/cuenta-financiera";
+import { esAjusteBancoVisual } from "@/lib/movimiento-clasificacion";
 
 const LABELS_PAGO: Record<string, string> = {
   EFECTIVO: "Efectivo",
@@ -201,14 +202,10 @@ export function crearModeloImpresionLibroDiario(
     const fecha = new Date(mov.fecha);
     if (desde !== null && fecha.getTime() < desde) continue;
 
-    const descLower = (mov.descripcion || "").toLowerCase();
-    const esAjusteBanco =
-      mov.ventaId == null &&
-      mov.venta == null &&
-      mov.compraId == null &&
-      mov.compra == null &&
-      !descLower.includes("acreditac") &&
-      !descLower.startsWith("saldo inicial");
+    const esAjusteBanco = esAjusteBancoVisual({
+      ...mov,
+      impactaCaja: false,
+    });
 
     const candidato: MovimientoEnriched = {
       id: -(2_000_000 + mov.id),

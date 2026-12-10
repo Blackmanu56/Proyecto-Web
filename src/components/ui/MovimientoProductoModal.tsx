@@ -10,7 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Clock, ArrowRight, ExternalLink, User } from "lucide-react";
+import { Clock, ArrowRight, User } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 import type { TipoMovimientoProducto } from "@prisma/client";
 
@@ -190,25 +190,6 @@ export default function MovimientoProductoModal({
                       </div>
                     )}
 
-                    {/* Compra/Venta link */}
-                    {entry.compraId && (
-                      <a
-                        href={`/compras/${entry.compraId}`}
-                        className="inline-flex items-center gap-1 text-xs text-info hover:underline"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Ver compra #{entry.compraId}
-                      </a>
-                    )}
-                    {entry.ventaId && (
-                      <a
-                        href={`/ventas/${entry.ventaId}`}
-                        className="inline-flex items-center gap-1 text-xs text-info hover:underline"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Ver venta #{entry.ventaId}
-                      </a>
-                    )}
                   </div>
                 );
               })}

@@ -410,6 +410,7 @@ export type DetalleCierreCompleto = ReporteCierre & {
   diferencia: number | null;
   totalContado: number | null;
   usuarioCierre: string | null;   // quien cerró la caja (movimiento CIERRE), si existe
+  observacionCierre: string | null;
   movimientos: {
     id: number;
     tipo: string;
@@ -926,6 +927,7 @@ export async function getDetalleCierre(cajaId: number): Promise<DetalleCierreCom
       diferencia,
       totalContado: caja.totalContado,
       usuarioCierre: movimientoCierre?.usuario.username ?? null,
+      observacionCierre: caja.observacionCierre ?? null,
       movimientos: caja.movimientos.map((m) => ({
         id: m.id,
         tipo: m.tipo,

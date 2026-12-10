@@ -148,4 +148,72 @@ describe("Caja replenishment payment detail contract", () => {
     expect(paymentLineIndex).toBeGreaterThan(providerIndex);
     expect(paymentLineIndex).toBeGreaterThan(totalIndex);
   });
+
+  it("shows a bank expense as Gasto, not Ajuste Bancario", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MovimientoDetalleModal, {
+        open: true,
+        onClose: () => undefined,
+        movimiento: {
+          id: 72,
+          tipo: "EGRESO",
+          monto: 15_000,
+          descripcion: "Gasto: Comisión bancaria",
+          fecha: "2026-08-12T03:00:00.000Z",
+          usuario: { username: "admin", nombreCompleto: "Administrador" },
+          impactaCaja: false,
+        },
+      })
+    );
+
+    expect(html).toContain(">Gasto<");
+    expect(html).not.toContain("Ajuste Bancario");
+  });
+
+  it.each([
+    "AJUSTE_BANCO Diferencia de saldo",
+    "[AJUSTE_BANCO] Diferencia de saldo",
+    "Ajuste banco por diferencia",
+    "Ajustar Banco por diferencia",
+  ])("keeps explicit bank adjustment %j as Ajuste Bancario", (descripcion) => {
+    const html = renderToStaticMarkup(
+      React.createElement(MovimientoDetalleModal, {
+        open: true,
+        onClose: () => undefined,
+        movimiento: {
+          id: 73,
+          tipo: "EGRESO",
+          monto: 15_000,
+          descripcion,
+          fecha: "2026-08-12T03:00:00.000Z",
+          usuario: { username: "admin", nombreCompleto: "Administrador" },
+          impactaCaja: false,
+        },
+      })
+    );
+
+    expect(html).toContain("Ajuste Bancario");
+  });
+
+  it("keeps a Gasto description as Gasto even when it mentions an adjustment", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MovimientoDetalleModal, {
+        open: true,
+        onClose: () => undefined,
+        movimiento: {
+          id: 74,
+          tipo: "EGRESO",
+          monto: 15_000,
+          descripcion: "Gasto: AJUSTE_BANCO por comisión bancaria",
+          fecha: "2026-08-12T03:00:00.000Z",
+          usuario: { username: "admin", nombreCompleto: "Administrador" },
+          impactaCaja: false,
+        },
+      })
+    );
+
+    expect(html).toContain(">Gasto<");
+    expect(html).not.toContain("Ajuste Bancario");
+    expect(html).not.toContain("Ajuste de Efectivo");
+  });
 });
