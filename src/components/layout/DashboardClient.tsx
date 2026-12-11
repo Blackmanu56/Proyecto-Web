@@ -624,7 +624,7 @@ export default function DashboardClient({ data, userName, role, formattedDate, c
               </div>
 
               {/* Chart area */}
-              <div className="flex-1 flex items-center justify-center h-[130px] desk:h-auto desk:min-h-[170px] min-[2200px]:min-h-[250px] min-w-0 w-full">
+              <div className="flex-none flex items-center justify-center h-[190px] sm:h-[210px] desk:h-[230px] min-[2200px]:h-[260px] min-w-0 w-full overflow-hidden">
                 {isPending ? (
                   <ChartSkeleton />
                 ) : pieData.length === 0 ? (
@@ -636,8 +636,8 @@ export default function DashboardClient({ data, userName, role, formattedDate, c
                         data={pieData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={42}
-                        outerRadius={70}
+                        innerRadius="45%"
+                        outerRadius="84%"
                         paddingAngle={3}
                         dataKey="value"
                       >

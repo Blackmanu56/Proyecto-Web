@@ -344,8 +344,8 @@ export default function AnalisisView({
         <ChartWrapper title="Ventas por Categoría" height={260}>
           {categoriaPieData.length > 0 ? (
             categoriaPieData.length <= 8 ? (
-              <div className="flex items-center gap-4 h-full">
-                <div className="w-1/2 h-full">
+              <div className="flex flex-col sm:flex-row items-center gap-4 h-full min-h-0">
+                <div className="w-full sm:w-1/2 h-40 sm:h-full min-h-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <RePie>
                       <Tooltip
@@ -368,7 +368,7 @@ export default function AnalisisView({
                         nameKey="name"
                         cx="50%"
                         cy="50%"
-                        outerRadius={80}
+                        outerRadius="86%"
                       >
                         {categoriaPieData.map((_, i) => (
                           <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
